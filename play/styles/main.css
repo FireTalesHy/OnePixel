@@ -778,3 +778,16 @@ html.dark .acct input { background: #1d1934; color: #fff; border-color: rgba(255
 .choice .ch-t { font: 800 17px 'Fredoka', 'Inter Tight', sans-serif; color: #ef2234; }
 .choice span { font-size: 14px; }
 html.dark .choice { background: #1d1934; border-color: rgba(255, 255, 255, .12); }
+
+/* filtre des animations d'ouverture */
+.anim-filter { display: grid; gap: 6px; }
+.anim-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.anim-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; border: 1.5px solid rgba(0, 0, 0, .12); background: #fff; font: 700 13px 'Inter Tight', sans-serif; cursor: pointer; transition: transform .12s, opacity .2s; }
+.anim-chip:hover:not([disabled]) { transform: translateY(-1px); }
+.anim-chip i { font-style: normal; font-size: 12px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #16a34a; color: #fff; }
+.anim-chip.off { opacity: .55; }
+.anim-chip.off i { background: #9ca3af; }
+.anim-chip.off .rtxt { text-decoration: line-through; }
+.anim-chip.locked { cursor: not-allowed; opacity: .45; }
+.anim-chip.locked i { background: none; }
+html.dark .anim-chip { background: #1d1934; border-color: rgba(255, 255, 255, .12); color: #fff; }

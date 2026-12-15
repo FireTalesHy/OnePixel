@@ -325,6 +325,7 @@ function viewGen() {
       <section class="panel"><h3>Réglages</h3><div class="col-gap">
         ${game.lvl('auto') ? `<label class="switch"><input type="checkbox" id="auto" ${S.auto ? 'checked' : ''}> Auto-générateur</label>` : '<span class="muted small">🤖 L\'Auto-générateur se débloque à l\'Atelier.</span>'}
         <label class="switch"><input type="checkbox" id="spin" ${S.settings.spin ? 'checked' : ''}> Tirage animé</label>
+        <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">Une fois une animation vue, tu peux la couper : le pixel s'affiche alors directement, sans grand écran ni pause. Une première découverte est toujours montrée.</p><div class="anim-list" id="anim-list"></div></div>
         <span class="muted small">Espace pour générer · ${game.perRoll()} pixel${game.perRoll() > 1 ? 's' : ''} par génération · collection ${S.inv.length} / ${game.capacity()}</span>
       </div></section>
     </div>
@@ -344,6 +345,7 @@ function viewGen() {
   const auto = el.querySelector('#auto');
   if (auto) auto.onchange = () => { S.auto = auto.checked; scheduleAuto(); };
   el.querySelector('#spin').onchange = (e) => { S.settings.spin = e.target.checked; };
+  fillAnimFilter(el.querySelector('#anim-list'));
   el.querySelector('.scroll-hint').onclick = (e) => { e.preventDefault(); $('#below')?.scrollIntoView({ behavior: 'smooth' }); };
   queueMicrotask(() => { showResults(lastResults, false); pickMeter(); comboUI(); });
   return el;
@@ -528,7 +530,7 @@ function doGenerate() {
     pickMeter(); release();
     // plus ta chance rend une rareté courante, plus son animation raccourcit (une vraie découverte reste longue)
     const sp = animSpeed(top, res.luck);
-    const big = (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (sp > 0.3 || top.isNew || top.newAnomaly);
+    const big = (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (top.isNew || top.newAnomaly || (sp > 0.3 && !animOff(top.tier)));
     // pause pour savourer : courte jusqu'à Divin, puis de plus en plus longue (jusqu'à 20 s pour ONE)
     const hold = ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale * sp;
     if (big) setTimeout(() => reveal(top, hold, sp), top.tier >= 4 ? 250 : 120);
@@ -539,6 +541,24 @@ function doGenerate() {
       if (tab === 'gen') { const hh = $('#history'); if (hh) fillHistory(hh); const d = $('#daily'); if (d) d.replaceChildren(...dailyCards()); }
       if (!big) scheduleAuto();
     }, Math.max(hold, cool - (performance.now() - t0)));
+  });
+}
+/** Raretés à grande animation (Épique et au-dessus) : on peut couper celles déjà vues. */
+const animOff = (t) => Array.isArray(S.settings.animOff) && S.settings.animOff.includes(t);
+function fillAnimFilter(box) {
+  if (!box) return;
+  box.replaceChildren();
+  [...RARITIES].map((r, i) => [r, i]).filter(([, i]) => i >= 3).reverse().forEach(([r, i]) => {
+    const seen = S.found[i] > 0;
+    const b = h(`<button type="button" class="anim-chip ${seen ? (animOff(i) ? 'off' : 'on') : 'locked'}" data-r="${r.id}" ${seen ? '' : 'disabled'} aria-pressed="${seen && !animOff(i)}" title="${seen ? (animOff(i) ? 'Animation coupée : touche pour la réactiver' : 'Animation active : touche pour la couper') : 'Pas encore vue'}">
+      <span class="rtxt">${seen ? r.name : '???'}</span><i>${seen ? (animOff(i) ? '✕' : '✓') : '🔒'}</i></button>`);
+    if (seen) b.onclick = () => {
+      const set = new Set(S.settings.animOff || []);
+      set.has(i) ? set.delete(i) : set.add(i);
+      S.settings.animOff = [...set].sort((a, c) => a - c);
+      save(); fillAnimFilter(box); sfx.click?.();
+    };
+    box.append(b);
   });
 }
 /**
@@ -552,6 +572,7 @@ function animSpeed(r, luck = 1) {
   let k = Math.min(1, Math.log10(left) / Math.min(Math.log10(odds), 4)); // au-delà de 1 sur 10 000 : pleine durée
   k = 0.15 + 0.85 * Math.max(0, k);
   if (r.isNew || r.newAnomaly) k = Math.max(k, 0.6);
+  else if (animOff(r.tier)) return 0.15; // animation coupée par le joueur
   return Math.min(1, k);
 }
 /** Le bouton se recharge pendant la pause : on voit qu'il faut attendre et combien de temps. */

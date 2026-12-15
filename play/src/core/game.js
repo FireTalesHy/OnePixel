@@ -59,6 +59,7 @@ export function validateSave(raw) {
   s.stats = { ...d.stats, ...(raw.stats || {}) };
   for (const k of Object.keys(d.stats)) if (k !== 'bestId' && !Number.isFinite(s.stats[k])) s.stats[k] = d.stats[k];
   s.settings = { ...d.settings, ...(raw.settings || {}) };
+  s.settings.animOff = Array.isArray(s.settings.animOff) ? [...new Set(s.settings.animOff.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
   s.community = { ...d.community, ...(raw.community || {}) };
   s.auto = !!raw.auto;
   s.badges = (raw.badges || []).filter((b) => BADGES.some((x) => x.id === b));
