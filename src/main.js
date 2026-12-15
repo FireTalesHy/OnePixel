@@ -159,7 +159,7 @@ function celebrate(type, d) {
     bump($('#lvl'));
   }
   if (type === 'world') { const w = WORLD_BY_ID[d.id]; sfx.badge(); banner({ icon: w.icon, title: 'NOUVEAU MONDE !', sub: w.name, cls: 'world', dur: 2400, fx: () => { confetti(1.5); gfx.flash({ color: w.accent, alpha: 0.35 }); } }); }
-  if (type === 'milestone') banner({ icon: '🧱', title: `${WORLD_BY_ID[d.world].name} : ${d.pct} %`, sub: `+${fmt(d.credits)} ◆ · chance +${Math.round(d.luck * 100)} % pour toujours`, cls: 'mile', fx: () => confetti() });
+  if (type === 'milestone') banner({ icon: '🧱', title: `${WORLD_BY_ID[d.world].name} : ${d.pct}\u00a0%`, sub: `+${fmt(d.credits)} ◆ · chance +${Math.round(d.luck * 100)} % pour toujours`, cls: 'mile', fx: () => confetti() });
   if (type === 'badge') { const b = BADGES.find((x) => x.id === d.id); toast(`<span class="t-ico">${b.icon}</span> Badge débloqué : <b>${b.name}</b><br><span class="small muted">${b.desc}</span>`, 'gold badge-t'); sfx.badge(); }
   if (type === 'hunt') { toast(`🎯 Chasse aux couleurs réussie ! +400 ◆ et +40 ✦`, 'gold'); confetti(0.6); }
   if (type === 'fusionChallenge') { toast('⚗️ Défi de fusion du jour réussi ! +800 ◆', 'gold'); confetti(0.6); }
