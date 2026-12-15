@@ -192,7 +192,7 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
   const box = $('#rarities');
   const texts = ['La base de ta collection.', 'Déjà un petit frisson.', 'Halo bleu et étoiles.', 'Éclairs et écran qui tremble.', 'Pluie de pièces d\'or.', 'Rayons arc-en-ciel.', 'Lumière blanche et plumes.', 'Saut hyperspatial.',
     '20 légendes des nuages.', '12 légendes, des étoiles.', '7 légendes nées des galaxies.', '5 légendes hors du temps.', '3 légendes des origines.', '2 légendes sans fin.', 'Un seul pixel. LE pixel.',
-    'La réalité se retourne.', 'Des mondes qui se dédoublent.', 'Tout s\'effondre dans le vide.', 'La fin de tout : Ω.', 'Au-delà de tout. 1 sur 1 quadrillion.'];
+    'La réalité se retourne.', 'Des mondes qui se dédoublent.', 'Tout s\'effondre dans le vide.', 'La fin de tout : Ω.', 'Au-delà de tout. 1 sur 1 milliard de milliards.'];
   [...RARITIES].map((r, i) => [r, i]).reverse().forEach(([r, i], k) => {
     const id = exampleOf(i), g = genesOf(id), size = i >= 15 ? 170 : i >= 12 ? 150 : i >= 8 ? 120 : i >= 4 ? 100 : 84;
     const c = h(`<article class="rcard reveal tilt ${i >= 4 ? 'anim' : ''} ${i >= 15 ? 'xl abs' : i >= 12 ? 'xl' : i >= 8 ? 'lg' : ''}" data-r="${r.id}" style="transition-delay:${k * 40}ms">

@@ -149,7 +149,7 @@ export class FX {
         const e = 1 - Math.pow(1 - k, 3);
         ctx.globalAlpha = 1 - k; ctx.strokeStyle = it.c; ctx.lineWidth = it.w * (1 - k) + 1;
         ctx.shadowColor = it.c; ctx.shadowBlur = 12;
-        ctx.beginPath(); ctx.arc(it.x, it.y, it.r0 + (it.r1 - it.r0) * e, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0, it.r0 + (it.r1 - it.r0) * e), 0, TAU); ctx.stroke();
         break;
       }
       case 'rays': {

@@ -420,7 +420,9 @@ function shuffle(res, done) {
   strike(res);
   const ctx = cv.getContext('2d');
   // plus de suspense quand c'est rare : le défilement ralentit plus longtemps
-  const dur = Math.max(1000, game.rollTime() * 1300) + (top >= 2 ? 400 : 0) + (top >= 3 ? 400 : 0) + (top >= 4 ? 300 * Math.min(8, top - 3) : 0);
+  const best = res.find((r) => r.tier === top) || res[0];
+  const extra = ((top >= 2 ? 400 : 0) + (top >= 3 ? 400 : 0) + (top >= 4 ? 300 * Math.min(8, top - 3) : 0)) * animSpeed(best, res.luck);
+  const dur = Math.max(1000, game.rollTime() * 1300) + extra;
   const t0 = performance.now();
   let last = 0, cur = fillerId(), skip = false;
   const nm = $('#big-info .nm');
@@ -524,10 +526,12 @@ function doGenerate() {
     showResults(res);
     requestAnimationFrame(() => { stageEffects(res); rewardFx(res); titleFx(top); });
     pickMeter(); release();
-    const big = top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew);
+    // plus ta chance rend une rareté courante, plus son animation raccourcit (une vraie découverte reste longue)
+    const sp = animSpeed(top, res.luck);
+    const big = (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (sp > 0.3 || top.isNew || top.newAnomaly);
     // pause pour savourer : courte jusqu'à Divin, puis de plus en plus longue (jusqu'à 20 s pour ONE)
-    const hold = ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale;
-    if (big) setTimeout(() => reveal(top, hold), top.tier >= 4 ? 250 : 120);
+    const hold = ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale * sp;
+    if (big) setTimeout(() => reveal(top, hold, sp), top.tier >= 4 ? 250 : 120);
     else if (hold) holdUI(hold);
     setTimeout(() => {
       busy = false;
@@ -536,6 +540,19 @@ function doGenerate() {
       if (!big) scheduleAuto();
     }, Math.max(hold, cool - (performance.now() - t0)));
   });
+}
+/**
+ * Vitesse d'animation d'un tirage (0,15 à 1) : 1 tant que la rareté reste rare pour ta chance actuelle,
+ * de plus en plus court quand ta pioche la rend courante. Une première découverte garde au moins 60 %.
+ */
+function animSpeed(r, luck = 1) {
+  const odds = RARITIES[r.tier]?.odds || 1;
+  if (odds <= 2) return 1;
+  const left = Math.max(1, odds / Math.max(1, luck)); // il te faut encore « 1 sur left » tirages
+  let k = Math.min(1, Math.log10(left) / Math.min(Math.log10(odds), 4)); // au-delà de 1 sur 10 000 : pleine durée
+  k = 0.15 + 0.85 * Math.max(0, k);
+  if (r.isNew || r.newAnomaly) k = Math.max(k, 0.6);
+  return Math.min(1, k);
 }
 /** Le bouton se recharge pendant la pause : on voit qu'il faut attendre et combien de temps. */
 function holdUI(ms) {
@@ -572,7 +589,8 @@ const letters = (txt, rid, d0 = 0) => {
   const n = txt.length;
   return [...txt].map((ch, i) => `<span style="color:${rid ? gradAt(rid, n > 1 ? i / (n - 1) : 0.5) : '#ff6bd5'};animation-delay:${d0 + i * 0.05}s, ${0.8 + i * 0.07}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
 };
-function reveal(r, hold = 0) {
+function reveal(r, hold = 0, speed = 1) {
+  const sp = Math.max(0.3, Math.min(1, speed)), later = (fn, ms) => setTimeout(fn, ms * sp);
   clearTimeout(autoTimer);
   const R = RARITY_BY_ID[r.rarity];
   const isAnom = r.anomaly && r.tier < 4;
@@ -605,16 +623,16 @@ function reveal(r, hold = 0) {
   if (r.tier >= 15) { // la réalité se fissure avant même la montée
     const ov = $('#reveal');
     ov.classList.add('rupture');
-    st.timers.push(setTimeout(() => { label.innerHTML = `<div class="rar-title" style="--fs:30px">${rbx('⚠ LA RÉALITÉ SE FISSURE ⚠', 'primordial', 'hot')}</div>`; fx.glitch({ life: 1.6 }); fx.shake(18); sfx.boom(8); }, 200));
-    for (let k = 0; k < 6; k++) st.timers.push(setTimeout(() => { fx.bolt({ x1: Math.random() * fx.W, y1: 0, x2: Math.random() * fx.W, y2: fx.H, color: k % 2 ? '#fff' : RARITIES[r.tier].color, width: 4 }); sfx.step(k + 8); }, 400 + k * 260));
-    st.timers.push(setTimeout(() => ov.classList.remove('rupture'), 2200));
+    st.timers.push(later(() => { label.innerHTML = `<div class="rar-title" style="--fs:30px">${rbx('⚠ LA RÉALITÉ SE FISSURE ⚠', 'primordial', 'hot')}</div>`; fx.glitch({ life: 1.6 }); fx.shake(18); sfx.boom(8); }, 200));
+    for (let k = 0; k < 6; k++) st.timers.push(later(() => { fx.bolt({ x1: Math.random() * fx.W, y1: 0, x2: Math.random() * fx.W, y2: fx.H, color: k % 2 ? '#fff' : RARITIES[r.tier].color, width: 4 }); sfx.step(k + 8); }, 400 + k * 260));
+    st.timers.push(later(() => ov.classList.remove('rupture'), 2200));
     at = 2300;
   }
   steps.forEach((t, i) => {
     const last = i === steps.length - 1;
     if (t >= 5 && !last) at += 120;
     if (last && r.tier >= 4) at += 550 + Math.max(0, r.tier - 7) * 150;
-    st.timers.push(setTimeout(() => {
+    st.timers.push(later(() => {
       st.color = TIER_COLORS[t]; st.pulse = 1;
       label.dataset.r = RARITIES[t].id;
       label.innerHTML = `<div class="rar-title" style="--fs:${34 + t * 2}px">${rbx(RARITIES[t].name.toUpperCase() + (last ? '' : '…'), RARITIES[t].id)}</div>`;
@@ -626,8 +644,8 @@ function reveal(r, hold = 0) {
     }, at));
     at += t >= 15 ? 900 : Math.max(150, 420 - steps.length * 22);
   });
-  if (isAnom) st.timers.push(setTimeout(() => { fx.glitch({ life: 0.6 }); label.textContent = 'ERR0R…'; }, at - 100));
-  st.timers.push(setTimeout(() => burstReveal(r, box), at + 120));
+  if (isAnom) st.timers.push(later(() => { fx.glitch({ life: 0.6 }); label.textContent = 'ERR0R…'; }, at - 100));
+  st.timers.push(later(() => burstReveal(r, box), at + 120));
   $('#reveal').onclick = () => {
     if (st.phase === 'ladder') { st.timers.forEach(clearTimeout); burstReveal(r, box); }
     else if (st.phase === 'shown' && performance.now() - st.shownAt > Math.max(400, st.hold)) closeReveal();

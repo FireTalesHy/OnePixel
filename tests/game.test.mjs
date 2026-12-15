@@ -39,14 +39,14 @@ test('identifiants : aller-retour, rejet des valeurs bizarres', () => {
   assert.equal(colorOf(210)[2], 'bleu');
 });
 
-test('génération : probabilités proches de 1/8, 1/40, 1/250', () => {
+test('génération : probabilités proches de 1/6, 1/25, 1/120, 1/700', () => {
   const g = game(3); const c = Array(8).fill(0);
   for (let i = 0; i < 200000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (r.id !== g.s.daily.dailyId) c[p.tier]++; }
   const p = (t) => c[t] / 200000;
-  assert.ok(p(1) > 0.105 && p(1) < 0.135, `peu commun ${p(1)}`);
-  assert.ok(p(2) > 0.021 && p(2) < 0.029, `rare ${p(2)}`);
-  assert.ok(p(3) > 0.003 && p(3) < 0.005, `épique ${p(3)}`);
-  assert.ok(p(4) > 0.0003 && p(4) < 0.0008, `légendaire ${p(4)}`);
+  assert.ok(p(1) > 0.14 && p(1) < 0.17, `peu commun ${p(1)}`);
+  assert.ok(p(2) > 0.034 && p(2) < 0.044, `rare ${p(2)}`);
+  assert.ok(p(3) > 0.0068 && p(3) < 0.0098, `épique ${p(3)}`);
+  assert.ok(p(4) > 0.001 && p(4) < 0.0019, `légendaire ${p(4)}`);
 });
 
 test('collection : ajout, compteurs, crédits, place limitée (recyclage auto, favoris protégés)', () => {
