@@ -182,11 +182,14 @@ test('résumé public compatible avec le serveur', () => {
   assert.equal(RARITIES.length, 20);
 });
 
-test('les 55 pixels les plus rares sont fixes, nommés et toujours identiques', () => {
-  assert.equal(LEGENDS.length, 55);
-  assert.equal(new Set(LEGENDS.map((l) => l.name)).size, 55);
-  assert.equal(LEGENDS[0].name, 'Au-delà'); assert.equal(LEGENDS[0].tier, 19); assert.equal(LEGENDS[5].name, 'ONE');
-  for (let i = 1; i < 55; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
+test('les légendes forment une pyramide (Fibonacci), fixes, nommées et toujours identiques', () => {
+  assert.equal(LEGENDS.length, 608);
+  assert.equal(new Set(LEGENDS.map((l) => l.name)).size, 608);
+  const per = {}; for (const l of LEGENDS) per[l.tier] = (per[l.tier] || 0) + 1;
+  assert.deepEqual(per, { 8: 233, 9: 144, 10: 89, 11: 55, 12: 34, 13: 21, 14: 13, 15: 8, 16: 5, 17: 3, 18: 2, 19: 1 });
+  assert.equal(LEGENDS[0].name, 'Au-delà'); assert.equal(LEGENDS[0].tier, 19); assert.equal(LEGENDS[19].name, 'ONE');
+  assert.ok(LEGENDS.some((l) => l.name === 'Orion' && l.tier === 9), 'les anciennes légendes gardent leur nom');
+  for (let i = 1; i < LEGENDS.length; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
   for (const l of LEGENDS) { const g = genesOf(legendId(l)); assert.equal(g.name, l.name); assert.equal(g.legend, l); }
   const g = game(9); g.s.pick = 29; const got = new Set();
   for (let i = 0; i < 3000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (p.tier >= 8) { assert.ok(genesOf(r.id).legend, 'au-dessus de Transcendant : une légende'); got.add(r.id); } }

@@ -191,8 +191,8 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
 (() => {
   const box = $('#rarities');
   const texts = ['La base de ta collection.', 'Déjà un petit frisson.', 'Halo bleu et étoiles.', 'Éclairs et écran qui tremble.', 'Pluie de pièces d\'or.', 'Rayons arc-en-ciel.', 'Lumière blanche et plumes.', 'Saut hyperspatial.',
-    '20 légendes des nuages.', '12 légendes, des étoiles.', '7 légendes nées des galaxies.', '5 légendes hors du temps.', '3 légendes des origines.', '2 légendes sans fin.', 'Un seul pixel. LE pixel.',
-    'La réalité se retourne.', 'Des mondes qui se dédoublent.', 'Tout s\'effondre dans le vide.', 'La fin de tout : Ω.', 'Au-delà de tout. 1 sur 1 milliard de milliards.'];
+    '233 légendes des nuages.', '144 légendes des étoiles.', '89 légendes nées des galaxies.', '55 légendes hors du temps.', '34 légendes des origines.', '21 légendes sans fin.', '13 pixels, dont LE pixel ONE.',
+    '8 paradoxes : la réalité se retourne.', '5 mondes qui se dédoublent.', '3 pixels où tout s\'effondre.', '2 pixels : la fin de tout, Ω.', 'Un seul pixel. 1 sur 1 milliard de milliards.'];
   [...RARITIES].map((r, i) => [r, i]).reverse().forEach(([r, i], k) => {
     const id = exampleOf(i), g = genesOf(id), size = i >= 15 ? 170 : i >= 12 ? 150 : i >= 8 ? 120 : i >= 4 ? 100 : 84;
     const c = h(`<article class="rcard reveal tilt ${i >= 4 ? 'anim' : ''} ${i >= 15 ? 'xl abs' : i >= 12 ? 'xl' : i >= 8 ? 'lg' : ''}" data-r="${r.id}" style="transition-delay:${k * 40}ms">
@@ -214,15 +214,23 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
   });
 })();
 
-// ---------- les 50 légendes ----------
+// ---------- les légendes : une pyramide ----------
 (() => {
   const box = $('#legends');
-  LEGENDS.forEach((l, i) => {
-    const rid = RARITIES[l.tier].id, shown = i < 3 || l.tier <= 9 && i % 4 === 0;
-    const c = h(`<div class="lg-card ${shown ? '' : 'hidden'}" data-r="${rid}"><div class="lg-px"></div><span class="lg-n">${shown ? esc(l.name) : '???'}</span><span class="rar">${RARITY_BY_ID[rid].name}</span></div>`);
-    c.querySelector('.lg-px').append(pixelCanvas(it(legendId(l)), l.tier >= 12 ? 96 : l.tier >= 10 ? 76 : 60, { animate: shown }));
-    box.append(c);
-  });
+  for (let t = RARITIES.length - 1; t >= 8; t--) {
+    const all = LEGENDS.filter((l) => l.tier === t), rid = RARITIES[t].id;
+    const row = h(`<div class="lg-row" data-r="${rid}"><div class="lg-row__head"><span class="rtxt">${RARITY_BY_ID[rid].name}</span><small>${all.length} pixel${all.length > 1 ? 's' : ''}</small></div><div class="lg-row__cards"></div></div>`);
+    const cards = row.querySelector('.lg-row__cards');
+    const show = all.slice(0, t >= 14 ? all.length : 6);
+    show.forEach((l, i) => {
+      const shown = t >= 15 ? i === 0 : i < 2;
+      const c = h(`<div class="lg-card ${shown ? '' : 'hidden'}" data-r="${rid}"><div class="lg-px"></div><span class="lg-n">${shown ? esc(l.name) : '???'}</span></div>`);
+      c.querySelector('.lg-px').append(pixelCanvas(it(legendId(l)), t >= 15 ? 84 : t >= 12 ? 68 : 54, { animate: shown }));
+      cards.append(c);
+    });
+    if (show.length < all.length) cards.append(h(`<div class="lg-card more" data-r="${rid}"><b>+${all.length - show.length}</b><span class="lg-n">à découvrir</span></div>`));
+    box.append(row);
+  }
 })();
 
 // ---------- fusion : 4 → 1 ----------

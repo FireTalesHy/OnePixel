@@ -2,6 +2,7 @@ import { RARITIES, RARITY_BY_ID, oddsLabel, gradAt, bigNum, MAX_TIER } from './d
 import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_CHANCE } from './data/extras.js';
 import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICKAXES, multLabel, EVENT_CHECK_SECS, HOLD_MS } from './data/meta.js';
 import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, legendId } from './core/game.js';
+import { LEGEND_MIN_TIER } from './data/legends.js';
 import { genes, genesOf, parseId, pixelId, randomSeed } from './core/procgen.js';
 import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
@@ -776,7 +777,7 @@ function viewCol() {
   const el = h(`<section>
     <div class="row"><div class="grow"><h2>Collection</h2><p class="muted">${S.inv.length} / ${cap} places · ${fmt(S.stats.gens)} pixels générés depuis le début</p><div class="bar" style="max-width:420px;margin-top:6px"><i style="width:${(S.inv.length / cap) * 100}%"></i></div></div>
       <div class="row"><button class="btn primary" id="xp0">⚡ Fusion express</button><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
-    <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les ${LEGENDS.length} légendes</b> <span class="muted small">· ${S.legends.length} / ${LEGENDS.length} découvertes · les pixels les plus rares du jeu, uniques et toujours identiques</span></summary><div class="pgrid" id="pgrid"></div></details>
+    <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les ${LEGENDS.length} légendes</b> <span class="muted small">· ${S.legends.length} / ${LEGENDS.length} découvertes · une pyramide : 1 AU-DELÀ, 2 OMÉGA, 3 Néant Absolu, 5 Multivers… jusqu'aux 233 Célestes</span></summary><div class="pgrid" id="pgrid"></div></details>
     <div class="filters" id="rf"></div>
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
     <div class="grid" id="grid"></div>
@@ -795,13 +796,29 @@ function viewCol() {
   el.querySelector('#xp0').onclick = () => (expressList().length ? express(expressList()) : (toast(`🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté : elle se débloque dans la Fusion express.`), go('fuse')));
   el.querySelector('#rc0').onclick = () => doRecycle(0);
   el.querySelector('#rc1').onclick = () => doRecycle(1);
-  const pg = el.querySelector('#pgrid');
-  for (const l of LEGENDS) {
-    const id = legendId(l), got = S.legends.includes(id), rid = RARITIES[l.tier].id;
-    const c = h(`<div class="pcard ${got ? 'got' : ''}" data-r="${rid}" title="${got ? esc(l.name) : '???'}"></div>`);
-    c.append(pixelCanvas(it(id), l.tier >= 12 ? 84 : l.tier >= 10 ? 70 : 58, { animate: got }), h(`<span class="pn">${got ? esc(l.name) : '???'}</span>`), h(rarityTag(rid)));
-    pg.append(c);
-  }
+  // Panthéon en pyramide : 1 AU-DELÀ en haut, puis 2, 3, 5, 8… jusqu'aux 233 Célestes. Construit à l'ouverture seulement.
+  const pg = el.querySelector('#pgrid'), pan = el.querySelector('#pantheon');
+  const buildPantheon = () => {
+    if (pg.childElementCount) return;
+    const have = new Set(S.legends);
+    for (let t = MAX_TIER; t >= LEGEND_MIN_TIER; t--) {
+      const all = LEGENDS.filter((l) => l.tier === t), got = all.filter((l) => have.has(legendId(l))), rid = RARITIES[t].id;
+      const row = h(`<div class="prow" data-r="${rid}"><div class="prow-head"><span class="rtxt">${RARITIES[t].name}</span> <small>${got.length} / ${all.length}</small></div><div class="prow-cards"></div></div>`);
+      const cards = row.querySelector('.prow-cards');
+      // en haut de la pyramide on voit tout ; plus bas, tes découvertes puis quelques silhouettes
+      const show = all.length <= 13 ? all : [...got, ...all.filter((l) => !have.has(legendId(l))).slice(0, Math.max(0, 8 - got.length))];
+      for (const l of show) {
+        const id = legendId(l), ok = have.has(id);
+        const c = h(`<div class="pcard ${ok ? 'got' : ''}" data-r="${rid}" title="${ok ? esc(l.name) : '???'}"></div>`);
+        c.append(pixelCanvas(it(id), t >= 15 ? 84 : t >= 12 ? 70 : 54, { animate: ok }), h(`<span class="pn">${ok ? esc(l.name) : '???'}</span>`));
+        cards.append(c);
+      }
+      if (show.length < all.length) cards.append(h(`<div class="pcard more"><b>+${fmt(all.length - show.length)}</b><span class="pn">à trouver</span></div>`));
+      pg.append(row);
+    }
+  };
+  if (pan.open) buildPantheon();
+  pan.addEventListener('toggle', () => { if (pan.open) buildPantheon(); });
   const grid = el.querySelector('#grid');
   let list = S.inv.filter((x) => colState.rarity === 'all' || RARITIES[parseId(x.id).tier].id === colState.rarity);
   list = [...list].sort((a, b) => colState.sort === 'new' ? b.u - a.u : colState.sort === 'fav' ? (b.f - a.f) || (parseId(b.id).tier - parseId(a.id).tier) : (parseId(b.id).tier - parseId(a.id).tier) || (b.u - a.u));

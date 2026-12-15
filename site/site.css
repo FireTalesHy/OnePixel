@@ -397,3 +397,13 @@ html.dark .links { background: rgba(12, 10, 26, .97); }
 .rcard.abs .rtxt { font-size: 1.35em; }
 .rcard[data-r=beyond] { box-shadow: 0 0 60px -8px #ff00d4, 0 0 90px -20px #00c8ff; }
 @media (max-width: 700px) { .rcard.abs { grid-column: auto; } }
+
+/* légendes en pyramide */
+.legends { display: grid; gap: 14px; justify-items: center; }
+.lg-row { display: grid; gap: 6px; justify-items: center; }
+.lg-row__head { display: flex; gap: 8px; align-items: baseline; }
+.lg-row__head .rtxt { font: 800 16px 'Fredoka', 'Inter Tight', sans-serif; }
+.lg-row__head small { color: var(--muted); }
+.lg-row__cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.lg-card.more { align-content: center; opacity: .85; }
+.lg-card.more b { font: 800 20px 'Fredoka', 'Inter Tight', sans-serif; }

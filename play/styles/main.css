@@ -793,3 +793,12 @@ html.dark .choice { background: #1d1934; border-color: rgba(255, 255, 255, .12);
 html.dark .anim-chip { background: #1d1934; border-color: rgba(255, 255, 255, .12); color: #fff; }
 .xp-locked { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; border: 1.5px dashed rgba(0, 0, 0, .18); opacity: .55; font-size: 13px; cursor: help; }
 html.dark .xp-locked { border-color: rgba(255, 255, 255, .2); }
+
+/* Panthéon en pyramide */
+.pgrid { display: grid; gap: 14px; justify-items: center; }
+.prow { display: grid; gap: 6px; justify-items: center; width: 100%; }
+.prow-head { font-size: 13px; }
+.prow-head .rtxt { font: 800 15px var(--chunky, 'Fredoka', sans-serif); }
+.prow-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 980px; }
+.pcard.more { justify-content: center; min-height: 96px; opacity: .8; border-style: dashed; }
+.pcard.more b { font: 800 20px var(--chunky, 'Fredoka', sans-serif); }
