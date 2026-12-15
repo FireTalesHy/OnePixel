@@ -2,7 +2,9 @@
 
 > Un seul pixel peut tout changer.
 
-**▶ Jouer : https://firetaleshy.github.io/OnePixel/**
+**🌐 Site du jeu : https://firetaleshy.github.io/OnePixel/**
+
+**▶ Jouer : https://firetaleshy.github.io/OnePixel/play/**
 
 Un jeu de collection navigateur : génère des pixels, découvre les 700 espèces, fusionne-les, fais-les évoluer et reconstruis cinq mondes numériques. Classement mondial en ligne.
 
@@ -22,20 +24,25 @@ Un jeu de collection navigateur : génère des pixels, découvre les 700 espèce
 
 Sauvegarde automatique dans le navigateur, jouable hors ligne (PWA), sans inscription.
 
+## Structure
+
+- `index.html` + `site/` : le site de présentation (démo jouable, raretés, mondes, fusion, anomalies, classement en direct, FAQ). Il réutilise le moteur et le rendu du jeu.
+- `play/` : le jeu lui-même (PWA).
+
 ## Technique
 
 - JavaScript (modules ES) et canvas, sans dépendance ni étape de build ; les pixels sont dessinés en code.
-- `src/data/` : raretés, mondes, les 700 espèces, effets, anomalies, recettes, améliorations, badges.
-- `src/core/game.js` : toute la logique (tirages, collection, recyclage, évolution, fusion, mondes, défis, badges), testée sous Node.
-- `src/render/pixelArt.js` : le rendu des pixels et des mosaïques.
-- `src/render/fx.js` : les effets (particules, ondes de choc, rayons, éclairs, feux d'artifice…).
-- `src/main.js` : l'interface.
+- `play/src/data/` : raretés, mondes, les 700 espèces, effets, anomalies, recettes, améliorations, badges.
+- `play/src/core/game.js` : toute la logique (tirages, collection, recyclage, évolution, fusion, mondes, défis, badges), testée sous Node.
+- `play/src/render/pixelArt.js` : le rendu des pixels et des mosaïques.
+- `play/src/render/fx.js` : les effets (particules, ondes de choc, rayons, éclairs, feux d'artifice…).
+- `play/src/main.js` : l'interface.
 - Classement : l'API `api/onepixel.js` du dépôt [WBwyzanfiret](https://github.com/FireTalesHy/WBwyzanfiret) (Vercel + Upstash Redis). Le jeu crée un identifiant anonyme et une clé secrète sur l'appareil ; seule cette clé peut modifier le profil.
 
 ```bash
-npm start   # serveur local sur http://localhost:8080
+npm start   # serveur local : site sur http://localhost:8080, jeu sur /play/
 npm test    # tests de la logique du jeu
-python3 tests/e2e.py http://localhost:8080/   # test navigateur (Playwright)
+python3 tests/e2e.py http://localhost:8080/play/   # test navigateur (Playwright)
 ```
 
 Par FireTalesHy. Retrouve-le sur la [GameBank](https://firetaleshy.github.io/WBwyzanfiret/onepixel.html).

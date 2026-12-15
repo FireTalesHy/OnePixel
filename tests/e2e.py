@@ -1,7 +1,7 @@
 """Test de bout en bout : charge le jeu, génère, parcourt chaque onglet, vérifie qu'il n'y a pas d'erreur JS."""
 import sys, json
 from playwright.sync_api import sync_playwright
-URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8093/'
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8093/play/'
 OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/op'
 errors = []
 with sync_playwright() as p:

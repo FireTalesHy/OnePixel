@@ -3,48 +3,214 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ONE PIXEL — Beyond the Color</title>
-  <meta name="description" content="Génère des pixels, collectionne les 300 espèces, fusionne-les, fais-les évoluer et reconstruis cinq mondes numériques. Classement en ligne.">
+  <title>ONE PIXEL — Beyond the Color · Le jeu de collection où un seul pixel peut tout changer</title>
+  <meta name="description" content="ONE PIXEL : génère des pixels, collectionne-en 700, fusionne-les, fais-les évoluer et vise le Transcendant, une chance sur 5 millions. Gratuit, dans le navigateur, sur PC et mobile.">
   <meta name="theme-color" content="#07060f">
+  <meta property="og:type" content="website">
   <meta property="og:title" content="ONE PIXEL — Beyond the Color">
-  <meta property="og:description" content="Un seul pixel peut tout changer. Génère, collectionne, fusionne et fais évoluer des pixels uniques.">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles/main.css">
+  <meta property="og:description" content="Un seul pixel peut tout changer. 700 pixels, 8 raretés, 5 mondes, un classement mondial. Gratuit dans le navigateur.">
+  <meta property="og:url" content="https://firetaleshy.github.io/OnePixel/">
+  <meta property="og:image" content="https://firetaleshy.github.io/OnePixel/site/assets/onepixel-poster.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="play/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="play/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site/site.css">
+  <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
   <canvas id="bg" aria-hidden="true"></canvas>
-  <div id="app">
-    <header class="top">
-      <div class="brand"><span class="logo-px"></span><b>ONE PIXEL</b><small>Beyond the Color</small></div>
-      <div class="wallet">
-        <span class="chip lvl" id="lvl" title="Niveau"><i class="lv-ico">⬆</i><b id="lvl-n">1</b><span class="xp"><i id="xp-bar"></i></span></span>
-        <span class="chip" title="Crédits"><i>◆</i><b id="credits">0</b></span>
-        <span class="chip" id="frag-chip" title="Fragments du monde actif"><i>✦</i><b id="frags">0</b></span>
-        <button class="icon-btn" id="btn-sound" title="Son" aria-label="Son">🔊</button>
-      </div>
-    </header>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <a class="skip" href="#main">Aller au contenu</a>
 
-    <main id="view"></main>
-
-    <nav class="tabs" id="tabs">
-      <button data-tab="gen" class="on"><span>◉</span>Générer</button>
-      <button data-tab="col"><span>▦</span>Collection</button>
-      <button data-tab="fuse"><span>⚗</span>Fusion</button>
-      <button data-tab="worlds"><span>🌐</span>Mondes</button>
-      <button data-tab="events"><span>📅</span>Défis</button>
-      <button data-tab="shop"><span>⚙</span>Atelier</button>
-      <button data-tab="profile"><span>👤</span>Profil</button>
-      <button data-tab="lb"><span>🏆</span>Classement</button>
+  <header class="nav" id="nav">
+    <a class="brand" href="#top" aria-label="ONE PIXEL, retour en haut"><span class="logo-px"></span><b>ONE PIXEL</b></a>
+    <nav class="links" id="links" aria-label="Sections">
+      <a href="#jeu">Le jeu</a>
+      <a href="#raretes">Raretés</a>
+      <a href="#mondes">Mondes</a>
+      <a href="#fusion">Fusion</a>
+      <a href="#anomalies">Anomalies</a>
+      <a href="#classement">Classement</a>
+      <a href="#faq">FAQ</a>
     </nav>
-  </div>
-  <div id="vignette" aria-hidden="true"></div>
-  <canvas id="fxlayer" aria-hidden="true"></canvas>
-  <div id="toasts" aria-live="polite"></div>
-  <div id="modal" hidden></div>
-  <div id="reveal" hidden></div>
-  <noscript>ONE PIXEL a besoin de JavaScript.</noscript>
-  <script type="module" src="src/main.js"></script>
+    <a class="btn play-btn small" href="play/">▶ Jouer</a>
+    <button class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="links"><i></i><i></i><i></i></button>
+  </header>
+
+  <main id="main">
+    <!-- ================= HÉROS ================= -->
+    <section class="hero" id="top">
+      <div class="hero__text">
+        <p class="kicker"><span class="dot"></span> Gratuit · Navigateur · PC et mobile</p>
+        <h1 class="title" aria-label="ONE PIXEL">
+          <span class="t-line">ONE</span>
+          <span class="t-line rainbow">PIXEL</span>
+        </h1>
+        <p class="sub">Beyond the Color</p>
+        <p class="lead">Un seul pixel peut tout changer. Génère, regarde la roulette ralentir… et tombe peut-être sur un <b class="rtxt" data-r="transcendent">Transcendant</b>, une chance sur 5&nbsp;millions.</p>
+        <div class="cta">
+          <a class="btn play-btn big" href="play/"><span class="pb-ico">▶</span> Jouer maintenant</a>
+          <a class="btn ghost" href="#essai">Essayer ici ↓</a>
+        </div>
+        <ul class="counters" aria-label="En chiffres">
+          <li><b data-count="700">0</b><span>pixels</span></li>
+          <li><b data-count="8">0</b><span>raretés</span></li>
+          <li><b data-count="5">0</b><span>mondes</span></li>
+          <li><b data-count="20">0</b><span>fusions</span></li>
+        </ul>
+      </div>
+
+      <div class="hero__demo glass" id="essai">
+        <div class="demo__head"><span class="tag">Démo</span><span class="muted small">Chance ×5 · rien n'est sauvegardé</span></div>
+        <div class="demo__stage" id="demo-stage">
+          <canvas class="demo__strip" id="demo-strip" aria-hidden="true"></canvas>
+          <div class="demo__result" id="demo-result" aria-live="polite">
+            <div class="demo__ph">Appuie sur Générer</div>
+          </div>
+        </div>
+        <button class="btn gen-btn" id="demo-gen"><span>GÉNÉRER</span></button>
+        <div class="demo__log" id="demo-log" aria-label="Tes derniers tirages"></div>
+        <p class="demo__foot muted small">Pour garder tes pixels, monter de niveau et entrer au classement : <a href="play/">lance le vrai jeu</a>.</p>
+      </div>
+    </section>
+
+    <!-- bande de pixels qui défile -->
+    <section class="marquee" aria-label="Quelques-uns des 700 pixels">
+      <div class="marquee__row" id="mq1"></div>
+      <div class="marquee__row reverse" id="mq2"></div>
+    </section>
+
+    <!-- ================= LE JEU ================= -->
+    <section class="section" id="jeu">
+      <header class="s-head reveal">
+        <p class="eyebrow">Le jeu</p>
+        <h2>Quatre gestes, des milliers de tirages</h2>
+        <p class="s-lead">Chaque pixel a sa couleur, son type, sa forme, son effet et sa rareté. Ta mission : tous les trouver, et reconstruire cinq mondes numériques.</p>
+      </header>
+      <div class="steps">
+        <article class="step glass reveal tilt"><span class="step__n">1</span><div class="step__art" data-px="gen"></div><h3>Générer</h3><p>Appuie sur Générer : les pixels défilent, ralentissent et s'arrêtent sur le tien. Chaque 10e tirage est un Roll chanceux, chaque 100e un Super roll.</p></article>
+        <article class="step glass reveal tilt"><span class="step__n">2</span><div class="step__art" data-px="col"></div><h3>Collectionner</h3><p>700 pixels répartis dans cinq mondes. Chaque découverte reconstruit une case de la mosaïque et rapporte de la chance pour toujours.</p></article>
+        <article class="step glass reveal tilt"><span class="step__n">3</span><div class="step__art" data-px="fuse"></div><h3>Fusionner</h3><p>Trois pixels rouges donnent du Magma, Magma et Glace donnent de la Vapeur… 20 recettes, dont des secrètes.</p></article>
+        <article class="step glass reveal tilt"><span class="step__n">4</span><div class="step__art" data-px="evo"></div><h3>Faire évoluer</h3><p>Éveillé, Ascendant, Absolu : avec des exemplaires et des fragments, ton pixel gagne une gemme, une couronne et des satellites.</p></article>
+      </div>
+    </section>
+
+    <!-- ================= RARETÉS ================= -->
+    <section class="section" id="raretes">
+      <header class="s-head reveal">
+        <p class="eyebrow">Raretés</p>
+        <h2>Huit raretés, de 1 sur 2 à 1 sur 5&nbsp;millions</h2>
+        <p class="s-lead">Plus c'est rare, plus la révélation est folle : montée palier par palier, ondes de choc, pluie de pièces d'or, plumes divines, saut hyperspatial.</p>
+      </header>
+      <div class="rarities" id="rarities"></div>
+    </section>
+
+    <!-- ================= MONDES ================= -->
+    <section class="section" id="mondes">
+      <header class="s-head reveal">
+        <p class="eyebrow">Mondes</p>
+        <h2>Cinq mondes à reconstruire</h2>
+        <p class="s-lead">140 pixels par monde. Découvres-en 20 pour ouvrir le suivant ; à 25, 50, 75 et 100 %, tu gagnes des crédits et de la chance permanente.</p>
+      </header>
+      <div class="worlds glass reveal">
+        <div class="worlds__tabs" role="tablist" id="world-tabs"></div>
+        <div class="worlds__body" id="world-body"></div>
+      </div>
+    </section>
+
+    <!-- ================= FUSION ================= -->
+    <section class="section" id="fusion">
+      <header class="s-head reveal">
+        <p class="eyebrow">Fusion</p>
+        <h2>Le laboratoire de fusion</h2>
+        <p class="s-lead">Mélange deux ou trois ingrédients. Les ingrédients impossibles sont grisés, une fusion ratée ne coûte rien et te donne un indice.</p>
+      </header>
+      <div class="recipes" id="recipes"></div>
+      <p class="center muted reveal">… et 17 autres recettes à découvrir, dont certaines demandent des anomalies.</p>
+    </section>
+
+    <!-- ================= ANOMALIES ================= -->
+    <section class="section" id="anomalies">
+      <header class="s-head reveal">
+        <p class="eyebrow">Anomalies</p>
+        <h2>Quand un pixel bugue</h2>
+        <p class="s-lead">Environ une fois sur 1&nbsp;500, un pixel naît corrompu. Il vaut cinq fois plus, a sa propre collection et ouvre des recettes secrètes.</p>
+      </header>
+      <div class="anoms" id="anoms"></div>
+    </section>
+
+    <!-- ================= SENSATIONS ================= -->
+    <section class="section" id="sensations">
+      <header class="s-head reveal">
+        <p class="eyebrow">Chaque jour</p>
+        <h2>Toujours une raison de relancer</h2>
+      </header>
+      <div class="feats">
+        <article class="feat glass reveal tilt"><div class="feat__ico">🔥</div><h3>Combo</h3><p>Enchaîne les tirages sans traîner : le combo grimpe jusqu'à 50 et double tes crédits.</p><div class="mini-combo"><b>COMBO 37</b><span>crédits ×1,74</span><i></i></div></article>
+        <article class="feat glass reveal tilt"><div class="feat__ico">🍀</div><h3>Rolls bonus</h3><p>Chance ×2 toutes les 10 générations, ×10 toutes les 100. Les pastilles sous le bouton te disent quand.</p><div class="mini-pips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="gold"></i></div></article>
+        <article class="feat glass reveal tilt"><div class="feat__ico">⬆️</div><h3>Niveaux</h3><p>Chaque pixel donne de l'XP. Chaque niveau rapporte des crédits, et une pluie de confettis.</p><div class="mini-xp"><b>NIV. 12</b><span><i></i></span></div></article>
+        <article class="feat glass reveal tilt"><div class="feat__ico">📅</div><h3>Défis du jour</h3><p>Un pixel qui n'existe qu'un jour par semaine, une chasse aux couleurs et un défi de fusion, renouvelés à minuit.</p></article>
+        <article class="feat glass reveal tilt"><div class="feat__ico">🎉</div><h3>Lucky Weekend</h3><p>Le samedi et le dimanche, toutes les chances de rareté sont doublées.</p></article>
+        <article class="feat glass reveal tilt"><div class="feat__ico">🌍</div><h3>Objectif communautaire</h3><p>Tous les joueurs génèrent ensemble. À 1&nbsp;000&nbsp;000 de générations dans la semaine, tout le monde gagne +25 % de chance.</p><div class="comm"><div class="bar"><i id="comm-bar"></i></div><span class="small muted" id="comm-txt">Chargement…</span></div></article>
+      </div>
+    </section>
+
+    <!-- ================= EN ACTION ================= -->
+    <section class="section" id="action">
+      <div class="action glass reveal">
+        <div class="action__text">
+          <p class="eyebrow">En action</p>
+          <h2>Roulette, combos, révélations</h2>
+          <p>Le tirage animé, le combo qui s'enflamme, la montée vers Légendaire puis Transcendant : voilà à quoi ressemble une partie.</p>
+          <a class="btn play-btn" href="play/">▶ Jouer</a>
+        </div>
+        <div class="action__media"><img src="site/assets/onepixel-poster.jpg" data-gif="site/assets/onepixel.gif" alt="Extrait animé de ONE PIXEL : roulette, combo et révélation d'un pixel Transcendant" loading="lazy" id="gif"></div>
+      </div>
+    </section>
+
+    <!-- ================= CLASSEMENT ================= -->
+    <section class="section" id="classement">
+      <header class="s-head reveal">
+        <p class="eyebrow">Classement mondial</p>
+        <h2>Les meilleurs explorateurs</h2>
+        <p class="s-lead">Pas besoin de compte : ton profil, ta vitrine de 10 pixels et tes records sont envoyés quand tu ouvres l'onglet Classement du jeu.</p>
+      </header>
+      <div class="board glass reveal">
+        <div class="board__tabs" id="board-tabs" role="tablist"></div>
+        <ol class="board__list" id="board-list"><li class="muted">Chargement…</li></ol>
+      </div>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="section narrow" id="faq">
+      <header class="s-head reveal"><p class="eyebrow">FAQ</p><h2>Questions fréquentes</h2></header>
+      <div class="faq reveal">
+        <details><summary>C'est gratuit ?</summary><p>Oui, entièrement. Pas d'achat, pas de publicité, pas de compte : tout se gagne en jouant.</p></details>
+        <details><summary>Où est gardée ma progression ?</summary><p>Dans ton navigateur, sur ton appareil. Le jeu sauvegarde tout seul toutes les quelques secondes. Si tu vides les données du site, ta collection est perdue.</p></details>
+        <details><summary>Ça marche sur téléphone ?</summary><p>Oui. Tu peux même l'installer sur l'écran d'accueil depuis le menu de ton navigateur, et jouer hors ligne (le classement attend ton retour en ligne).</p></details>
+        <details><summary>Les chances sont-elles vraies ?</summary><p>Oui : 1 sur 2 pour Commun jusqu'à 1 sur 5 000 000 pour Transcendant. L'Atelier, les mondes reconstruits, les rolls bonus et le Lucky Weekend les améliorent. La démo de cette page triche un peu (chance ×5).</p></details>
+        <details><summary>Comment entrer au classement ?</summary><p>Ouvre l'onglet Classement du jeu : ton profil (pseudo, statistiques, vitrine) est envoyé. Change ton pseudo dans l'onglet Profil.</p></details>
+        <details><summary>Le jeu ne se lance pas ?</summary><p>Recharge la page, mets ton navigateur à jour, ou essaie Chrome, Firefox, Safari ou Edge.</p></details>
+      </div>
+    </section>
+
+    <!-- ================= APPEL FINAL ================= -->
+    <section class="final reveal">
+      <div class="final__px" id="final-px"></div>
+      <h2>Ton premier pixel t'attend.</h2>
+      <a class="btn play-btn big" href="play/"><span class="pb-ico">▶</span> Jouer à ONE PIXEL</a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot__brand"><span class="logo-px"></span><b>ONE PIXEL</b><span class="muted">Beyond the Color</span></div>
+    <p class="muted small">Un jeu de <a href="https://github.com/FireTalesHy">FireTalesHy</a> · Retrouve tous nos jeux sur la <a href="https://firetaleshy.github.io/WBwyzanfiret/">GameBank</a> · <a href="https://github.com/FireTalesHy/OnePixel">Code source</a></p>
+  </footer>
+
+  <noscript><p class="noscript">Ce site a besoin de JavaScript pour ses animations. <a href="play/">Jouer à ONE PIXEL</a></p></noscript>
+  <script type="module" src="site/site.js"></script>
 </body>
 </html>

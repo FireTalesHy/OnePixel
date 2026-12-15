@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, defaultSave, validateSave, ALL, weekKey, dayKey, xpNeed, comboMult } from '../src/core/game.js';
-import { SPECIES } from '../src/data/species.js';
-import { RARITIES } from '../src/data/rarities.js';
-import { RECIPES, ANOMALIES, DAILY_PIXELS } from '../src/data/extras.js';
+import { Game, defaultSave, validateSave, ALL, weekKey, dayKey, xpNeed, comboMult } from '../play/src/core/game.js';
+import { SPECIES } from '../play/src/data/species.js';
+import { RARITIES } from '../play/src/data/rarities.js';
+import { RECIPES, ANOMALIES, DAILY_PIXELS } from '../play/src/data/extras.js';
 
 const rng = (seed = 1) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const weekday = () => new Date(2026, 11, 15, 12); // un mardi (pas de bonus du week-end)
