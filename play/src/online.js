@@ -2,9 +2,9 @@
 export const API = 'https://gamebank-gamma.vercel.app/api/onepixel';
 export const BOARDS = [
   { id: 'rarest', name: 'Pixel le plus rare', unit: (e) => e.bestName || '—' },
-  { id: 'collection', name: 'Collection la plus complète', unit: (e) => `${e.score} pixels` },
-  { id: 'evolved', name: 'Le plus évolué', unit: (e) => `${e.score} évolutions` },
-  { id: 'recipes', name: 'Recettes découvertes', unit: (e) => `${e.score} recettes` },
+  { id: 'collection', name: 'Pixels Rare ou mieux', unit: (e) => `${Number(e.score).toLocaleString('fr-FR')} pixels` },
+  { id: 'evolved', name: 'Fusions', unit: (e) => `${Number(e.score).toLocaleString('fr-FR')} fusions` },
+  { id: 'recipes', name: 'Anomalies trouvées', unit: (e) => `${Number(e.score).toLocaleString('fr-FR')} anomalies` },
   { id: 'generations', name: 'Générations', unit: (e) => `${Number(e.score).toLocaleString('fr-FR')}` },
 ];
 

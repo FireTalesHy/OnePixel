@@ -1,227 +1,197 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, defaultSave, validateSave, ALL, weekKey, dayKey, xpNeed, comboMult } from '../play/src/core/game.js';
-import { SPECIES } from '../play/src/data/species.js';
-import { RARITIES } from '../play/src/data/rarities.js';
-import { RECIPES, ANOMALIES, DAILY_PIXELS } from '../play/src/data/extras.js';
+import { Game, defaultSave, validateSave, weekKey, dayKey, xpNeed, comboMult, dailyPixelId, LEGENDS, legendId } from '../play/src/core/game.js';
+import { genes, genesOf, parseId, pixelId, colorOf } from '../play/src/core/procgen.js';
+import { RARITIES, MAX_TIER } from '../play/src/data/rarities.js';
+import { FUSE_COUNT, PICKAXES } from '../play/src/data/meta.js';
 
 const rng = (seed = 1) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
-const weekday = () => new Date(2026, 11, 15, 12); // un mardi (pas de bonus du week-end)
+const weekday = () => new Date(2026, 11, 15, 12);
 const game = (seed = 1, save = defaultSave(), now = weekday) => new Game(save, { rng: rng(seed), now });
 
-test('catalogue : 700 pixels, 140 par monde, raretés réparties', () => {
-  assert.equal(SPECIES.length, 700);
-  assert.equal(new Set(SPECIES.map((s) => s.id)).size, 700);
-  assert.equal(new Set(SPECIES.map((s) => s.name)).size, 700, 'noms uniques');
-  assert.equal(SPECIES.filter((s) => s.rarity === 'transcendent').length, 10);
-  for (const w of ['city', 'frozen', 'inferno', 'space', 'ancient']) {
-    const ws = SPECIES.filter((s) => s.world === w);
-    assert.equal(ws.length, 140);
-    for (const r of RARITIES) assert.ok(ws.some((s) => s.rarity === r.id), `${w} a des ${r.id}`);
+test('procédural : même graine = même pixel, graines différentes = pixels différents', () => {
+  const a = genes(4, 123456), b = genes(4, 123456), c = genes(4, 123457);
+  assert.equal(a.name, b.name); assert.deepEqual([...a.mask], [...b.mask]);
+  assert.notDeepEqual([...a.mask], [...c.mask]);
+  const names = new Set(), masks = new Set();
+  for (let i = 0; i < 2000; i++) { const g = genes(i % 8, i * 2654435761 >>> 0); names.add(g.name); masks.add([...g.mask].join('')); }
+  assert.ok(names.size > 1900, `noms variés (${names.size})`);
+  assert.ok(masks.size > 1950, `formes variées (${masks.size})`);
+});
+
+test('procédural : silhouette d\'un seul tenant, assez remplie, symétrique, plus grande pour les raretés hautes', () => {
+  for (let i = 0; i < 400; i++) {
+    const tier = i % 8, g = genes(tier, (i * 7919 + 17) >>> 0), G = g.G;
+    const filled = [...g.mask].filter(Boolean).length;
+    assert.ok(filled >= G * G * 0.2, `remplissage ${filled}/${G * G}`);
+    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) assert.equal(!!g.mask[y * G + x], !!g.mask[y * G + G - 1 - x], 'symétrie');
+    assert.ok(g.pal.length >= 3);
   }
+  assert.ok(genes(7, 1).G > genes(0, 1).G);
 });
 
-test('génération : probabilités proches de 1/2, 1/10, 1/50, 1/500', () => {
-  const g = game(3);
-  const c = {};
-  for (let i = 0; i < 200000; i++) { const r = g.rollOne(); if (ALL[r.id].daily) continue; const rar = ALL[r.id].rarity; c[rar] = (c[rar] || 0) + 1; }
-  const p = (id) => (c[id] || 0) / 200000;
-  assert.ok(p('uncommon') > 0.08 && p('uncommon') < 0.11, `peu commun ${p('uncommon')}`);
-  assert.ok(p('rare') > 0.015 && p('rare') < 0.025, `rare ${p('rare')}`);
-  assert.ok(p('epic') > 0.0013 && p('epic') < 0.0028, `épique ${p('epic')}`);
-  assert.ok(p('common') > 0.85, 'le reste en commun');
+test('identifiants : aller-retour, rejet des valeurs bizarres', () => {
+  const id = pixelId(5, 4294967295, 200);
+  assert.match(id, /^[a-z0-9_-]{3,48}$/);
+  assert.deepEqual(parseId(id), { tier: 5, seed: 4294967295, hue: 200 });
+  assert.equal(parseId('p99-abc'), null); assert.equal(parseId('<script>'), null); assert.equal(parseId(''), null);
+  assert.equal(genesOf(id).hue, 200);
+  assert.equal(colorOf(210)[2], 'bleu');
 });
 
-test('la chance augmente les raretés ; le week-end double la chance', () => {
-  const g = game(1); const base = g.luck();
-  g.s.upgrades.luck = 5;
-  assert.ok(Math.abs(g.luck() - base * 1.5) < 1e-9);
-  const w = game(1, defaultSave(), () => new Date(2026, 11, 19, 12)); // samedi
-  assert.equal(w.luck(), 2);
+test('génération : probabilités proches de 1/8, 1/40, 1/250', () => {
+  const g = game(3); const c = Array(8).fill(0);
+  for (let i = 0; i < 200000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (r.id !== g.s.daily.dailyId) c[p.tier]++; }
+  const p = (t) => c[t] / 200000;
+  assert.ok(p(1) > 0.105 && p(1) < 0.135, `peu commun ${p(1)}`);
+  assert.ok(p(2) > 0.021 && p(2) < 0.029, `rare ${p(2)}`);
+  assert.ok(p(3) > 0.003 && p(3) < 0.005, `épique ${p(3)}`);
+  assert.ok(p(4) > 0.0003 && p(4) < 0.0008, `légendaire ${p(4)}`);
 });
 
-test('collection : nouveauté, compteurs, crédits, meilleur pixel, historique', () => {
+test('collection : ajout, compteurs, crédits, place limitée (recyclage auto, favoris protégés)', () => {
   const g = game(5);
-  const out = g.generate();
-  assert.equal(out.length, 1); assert.ok(out[0].isNew);
-  assert.equal(g.s.stats.gens, 1); assert.ok(g.s.credits > 0); assert.equal(g.s.history.length, 1);
-  g.s.upgrades.multi = 3;
-  assert.equal(g.generate().length, 4);
+  g.generate();
+  assert.equal(g.s.inv.length, 1); assert.equal(g.s.stats.gens, 1); assert.ok(g.s.credits > 0);
   assert.ok(g.s.badges.includes('first'));
+  g.toggleFav(g.s.inv[0].u);
+  for (let i = 0; i < 250; i++) g.add(g.rollOne());
+  assert.equal(g.s.inv.length, g.capacity());
+  assert.ok(g.s.inv[0].f, 'le favori est toujours là');
 });
 
-test('recyclage : garde un exemplaire, donne crédits et fragments du monde', () => {
+test('recyclage : par numéro et par rareté, jamais les favoris ni les anomalies en masse', () => {
   const g = game(1);
-  const id = SPECIES.find((s) => s.world === 'city' && s.rarity === 'common').id;
-  g.add({ id, effect: 'none', anomaly: '' }); for (let i = 0; i < 9; i++) g.add({ id, effect: 'none', anomaly: '' });
+  for (let i = 0; i < 6; i++) g.add({ id: pixelId(0, i), effect: 'none', anomaly: '' });
+  g.add({ id: pixelId(2, 99), effect: 'none', anomaly: '' });
+  g.add({ id: pixelId(0, 77), effect: 'none', anomaly: 'ghost' });
+  g.toggleFav(g.s.inv[0].u);
   const c0 = g.s.credits;
-  const r = g.recycle(id, 1);
-  assert.equal(r.count, 9); assert.equal(g.s.pixels[id].n, 1);
-  assert.ok(g.s.credits > c0); assert.equal(g.s.frags.city, 9);
+  const r = g.recycleUpTo(1);
+  assert.equal(r.count, 5); assert.ok(g.s.credits > c0);
+  assert.equal(g.s.inv.length, 3);
 });
 
-test('évolution : exemplaires et fragments consommés, stade 4 demande 2 effets', () => {
+test('fusion : 4 pixels donnent toujours un résultat ; 4 de la même rareté montent d\'un cran', () => {
   const g = game(1);
-  const id = SPECIES.find((s) => s.world === 'city').id;
-  for (let i = 0; i < 70; i++) g.add({ id, effect: 'none', anomaly: '' });
-  g.s.frags.city = 10000;
-  assert.ok(g.evolve(id)); assert.equal(g.s.pixels[id].stage, 2);
-  assert.ok(g.evolve(id)); assert.equal(g.s.pixels[id].stage, 3);
-  assert.ok(!g.canEvolve(id), 'stade 4 : il faut 2 effets différents');
-  g.add({ id, effect: 'glow', anomaly: '' }); g.add({ id, effect: 'orbit', anomaly: '' });
-  assert.ok(g.evolve(id)); assert.equal(g.s.pixels[id].stage, 4);
-  assert.ok(!g.canEvolve(id));
-  assert.ok(g.s.badges.includes('stage4'));
+  for (let i = 0; i < 4; i++) g.add({ id: pixelId(2, 1000 + i, 120), effect: i === 3 ? 'aura' : 'none', anomaly: '' });
+  const u = g.s.inv.map((x) => x.u);
+  assert.ok(g.canFuse(u)); assert.ok(!g.canFuse(u.slice(0, 3)), `il en faut ${FUSE_COUNT}`);
+  const r = g.fuse(u);
+  assert.ok(r.ok); assert.equal(r.result.tier, 3); assert.ok(r.result.upgrade); assert.equal(genesOf(r.result.id).hue, 120); assert.equal(r.result.effect, 'aura');
+  assert.equal(g.s.inv.length, 1); assert.ok(g.s.daily.fusion.done); assert.ok(g.s.badges.includes('fusion'));
+  // mélange : la meilleure rareté des 4, sans montée
+  for (const t of [0, 1, 5, 0]) g.add({ id: pixelId(t, 50 + t), effect: 'none', anomaly: '' });
+  const mix = g.fuse(g.s.inv.slice(-4).map((x) => x.u));
+  assert.ok(mix.ok); assert.equal(mix.result.tier, 5); assert.ok(!mix.result.upgrade);
+  // tout en haut : reste au maximum
+  assert.equal(Game.fuseTier([MAX_TIER, MAX_TIER, MAX_TIER, MAX_TIER]), MAX_TIER);
+  // favoris protégés
+  for (let i = 0; i < 4; i++) g.add({ id: pixelId(0, 900 + i), effect: 'none', anomaly: '' });
+  g.toggleFav(g.s.inv.at(-1).u);
+  assert.ok(!g.canFuse(g.s.inv.slice(-4).map((x) => x.u)));
 });
 
-test('fusion : 3 rouges = Magma, Magma + Glace = Vapeur, recette inconnue sans perte', () => {
+test('fusions proposées : rareté la plus haute d\'abord', () => {
   const g = game(1);
-  const reds = SPECIES.filter((s) => s.group === 'rouge').slice(0, 3);
-  const blues = SPECIES.filter((s) => s.group === 'bleu').slice(0, 3);
-  for (const s of [...reds, ...blues]) g.add({ id: s.id, effect: 'none', anomaly: '' });
-  const r1 = g.fuse(reds.map((s) => ({ kind: 'pixel', id: s.id })));
-  assert.ok(r1.ok); assert.equal(r1.recipe.key, 'magma'); assert.ok(r1.isNewRecipe);
-  assert.equal(g.s.pixels[reds[0].id].n, 0, 'ingrédients consommés');
-  assert.equal(g.fuse(blues.map((s) => ({ kind: 'pixel', id: s.id }))).recipe.key, 'glace');
-  const v = g.fuse([{ kind: 'pixel', id: 'fusion-glace' }, { kind: 'pixel', id: 'fusion-magma' }]);
-  assert.equal(v.recipe.key, 'vapeur');
-  const neon = SPECIES.find((s) => s.group === 'vert');
-  g.add({ id: neon.id, effect: 'none', anomaly: '' });
-  const bad = g.fuse([{ kind: 'pixel', id: neon.id }, { kind: 'pixel', id: 'fusion-vapeur' }]);
-  assert.ok(!bad.ok); assert.equal(g.s.pixels[neon.id].n, 1, 'rien n\'est perdu');
-  assert.ok(!g.fuse([{ kind: 'pixel', id: neon.id }, { kind: 'pixel', id: neon.id }]).ok, 'pas assez d\'exemplaires');
+  for (let i = 0; i < 9; i++) g.add({ id: pixelId(0, i), effect: 'none', anomaly: '' });
+  for (let i = 0; i < 4; i++) g.add({ id: pixelId(4, 100 + i), effect: 'none', anomaly: '' });
+  for (let i = 0; i < 3; i++) g.add({ id: pixelId(2, 200 + i), effect: 'none', anomaly: '' });
+  const s = g.suggestions();
+  assert.deepEqual(s.map((x) => [x.tier, x.to, x.count]), [[4, 5, 1], [0, 1, 2]]);
+  assert.ok(g.canFuse(s[0].uids));
 });
 
-test('Tesla : 2 électriques + une anomalie chromatique', () => {
-  const g = game(1);
-  const el = SPECIES.filter((s) => s.tag === 'electrique').slice(0, 2);
-  for (const s of el) g.add({ id: s.id, effect: 'none', anomaly: '' });
-  g.add({ id: el[0].id, effect: 'none', anomaly: 'chroma' });
-  const r = g.fuse([{ kind: 'pixel', id: el[0].id }, { kind: 'anomaly', id: 'chroma' }, { kind: 'pixel', id: el[1].id }]);
-  assert.ok(r.ok); assert.equal(r.recipe.key, 'tesla');
+test('15 raretés : identifiants, pixels et chances jusqu\'à ONE', () => {
+  assert.equal(RARITIES.length, 15); assert.equal(MAX_TIER, 14);
+  for (let t = 0; t <= MAX_TIER; t++) { const id = pixelId(t, 42); assert.equal(parseId(id).tier, t); assert.ok(genesOf(id).name.length > 2); }
+  assert.equal(parseId('p15-abc'), null);
+  for (let i = 1; i < RARITIES.length; i++) { assert.ok(RARITIES[i].odds > RARITIES[i - 1].odds); assert.ok(RARITIES[i].value > RARITIES[i - 1].value); }
+  for (let i = 1; i < PICKAXES.length; i++) { assert.ok(PICKAXES[i].mult > PICKAXES[i - 1].mult); assert.ok(PICKAXES[i].cost > PICKAXES[i - 1].cost, PICKAXES[i].name); }
+  const g = game(9); g.s.pick = PICKAXES.length - 1; let top = 0;
+  for (let i = 0; i < 2000; i++) top = Math.max(top, parseId(g.rollOne().id).tier);
+  assert.ok(top >= 11, `avec la dernière pioche on atteint les raretés extrêmes (${top})`);
 });
 
-test('chaque recette est réalisable (aucune recette impossible)', () => {
-  const tierIdx = (id) => RARITIES.findIndex((x) => x.id === id);
-  for (const r of RECIPES) {
-    const cands = r.needs.map((n) => {
-      if (n.anomaly) return [{ kind: 'anomaly', id: n.anomaly }];
-      if (n.fusion) return [{ kind: 'pixel', id: n.fusion }];
-      return SPECIES.filter((s) => (n.group && s.group === n.group) || (n.tag && s.tag === n.tag) || (n.rarity && tierIdx(s.rarity) >= tierIdx(n.rarity))).map((s) => ({ kind: 'pixel', id: s.id }));
-    });
-    let ok = false;
-    for (let k = 0; k < 60 && !ok; k++) ok = Game.match(cands.map((c, i) => c[(k * (i + 1)) % c.length]))?.id === r.id;
-    assert.ok(ok, `${r.key} réalisable`);
-  }
+test('pixel du jour : un par jour, rare, une fois compté', () => {
+  const g = game(1), day = dayKey(weekday());
+  assert.equal(g.s.daily.dailyId, dailyPixelId(day));
+  assert.equal(parseId(g.s.daily.dailyId).tier, 3);
+  const r = g.add({ id: g.s.daily.dailyId, effect: 'none', anomaly: '' });
+  assert.ok(r.daily); g.add({ id: g.s.daily.dailyId, effect: 'none', anomaly: '' });
+  assert.deepEqual(g.s.dailyFound, [day]);
+  assert.notEqual(dailyPixelId('2026-12-16'), dailyPixelId(day));
 });
 
-test('les 300 premiers pixels ne changent pas (sauvegardes existantes)', () => {
-  const first = SPECIES.slice(0, 300);
-  assert.ok(first.every((s) => !s.extra));
-  assert.equal(SPECIES.find((s) => s.id === 'city-neon-magenta').rarity, 'common');
-  const sig = first.map((s) => s.id + s.rarity).join('|');
-  let h = 0; for (const c of sig) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  assert.equal(h, 121846515);
+test('chasse aux couleurs', () => {
+  const g = game(1), grp = g.s.daily.hunt.group;
+  let seed = 0; const ids = [];
+  while (ids.length < 5) { const id = pixelId(0, seed++); if (genesOf(id).group === grp) ids.push(id); }
+  for (const id of ids) g.add({ id, effect: 'none', anomaly: '' });
+  assert.ok(g.s.daily.hunt.done); assert.equal(g.s.stats.hunts, 1);
 });
 
-test('fusion : ingrédients compatibles et incompatibles', () => {
-  const red = SPECIES.find((s) => s.group === 'rouge'), noir = SPECIES.find((s) => s.group === 'noir' && s.tag === 'ancien');
-  assert.ok(Game.compatible([{ kind: 'pixel', id: red.id }]));
-  assert.ok(Game.compatible([{ kind: 'pixel', id: red.id }, { kind: 'pixel', id: red.id }]));
-  const blue = SPECIES.find((s) => s.group === 'bleu' && s.tag === 'froid');
-  assert.ok(!Game.compatible([{ kind: 'pixel', id: red.id }, { kind: 'pixel', id: red.id }, { kind: 'pixel', id: blue.id }]) || Game.possible([{ kind: 'pixel', id: red.id }, { kind: 'pixel', id: red.id }, { kind: 'pixel', id: blue.id }]).length > 0);
-  assert.ok(Game.possible([]).length === RECIPES.length);
-  for (const r of RECIPES) assert.ok(Game.possible([]).includes(r));
-  assert.ok(noir);
+test('un seul pixel par tirage, combo, niveaux', () => {
+  let t = weekday().getTime();
+  const g = new Game(defaultSave(), { rng: rng(4), now: () => new Date(t) });
+  g.s.upgrades.multi = 4; // ancienne amélioration : sans effet
+  for (let i = 1; i <= 60; i++) { assert.equal(g.generate().length, 1); t += 1000; }
+  assert.equal(g.s.stats.gens, 60);
+  assert.equal(g.s.combo, 50); assert.equal(comboMult(50), 2);
+  t += 10000; g.generate(); assert.equal(g.s.combo, 0);
+  assert.ok(g.s.level > 1);
+  const lv = game(1); lv.addXp(xpNeed(1) + xpNeed(2)); assert.equal(lv.s.level, 3);
+  assert.equal(lv.luck(), 1, 'le niveau ne donne pas de chance');
 });
 
-test('mondes : Frozen Core se débloque à 20 pixels de Digital City, paliers de reconstruction', () => {
-  const g = game(1);
-  const city = SPECIES.filter((s) => s.world === 'city');
-  for (const s of city.slice(0, 19)) g.add({ id: s.id, effect: 'none', anomaly: '' });
-  g.afterChange();
-  assert.ok(!g.s.worlds.includes('frozen'));
-  g.add({ id: city[19].id, effect: 'none', anomaly: '' }); g.afterChange();
-  assert.ok(g.s.worlds.includes('frozen'));
-  assert.ok(!g.s.milestones.city, 'pas encore 25 % (20 / 140)');
-  for (const s of city.slice(20, 35)) g.add({ id: s.id, effect: 'none', anomaly: '' });
-  g.afterChange();
-  assert.ok(g.s.milestones.city.includes(25), '35 / 140 = 25 %');
-  const c0 = g.s.credits;
-  for (const s of city) g.add({ id: s.id, effect: 'none', anomaly: '' });
-  g.afterChange();
-  assert.deepEqual(g.s.milestones.city, [25, 50, 75, 100]);
-  assert.ok(g.s.credits > c0 + 40000); assert.ok(g.luck() > 1.3);
-  assert.ok(g.setWorld('frozen')); assert.ok(!g.setWorld('space'));
-  for (let i = 0; i < 50; i++) { const sp = ALL[g.rollOne().id]; assert.ok(sp.world === 'frozen' || sp.daily); }
+test('pioches : seule source de chance, achetées dans l\'ordre, chance identique à chaque tirage', () => {
+  const g = game(1), sat = game(1, defaultSave(), () => new Date(2026, 11, 19, 12));
+  assert.equal(g.luck(), 1); assert.equal(sat.luck(), 1, 'plus de bonus du week-end');
+  assert.ok(!g.buyPick(), 'pas assez de crédits');
+  g.s.credits = PICKAXES[1].cost + PICKAXES[2].cost;
+  const got = []; g.on((type, d) => type === 'pick' && got.push(d.pick));
+  assert.ok(g.buyPick()); assert.equal(g.luck(), 1.5);
+  assert.ok(g.buyPick()); assert.equal(g.luck(), 2); assert.equal(g.s.credits, 0);
+  assert.deepEqual(got, [1, 2]);
+  const out = g.generate(); assert.equal(out.luck, 2);
+  const lucky = game(7); lucky.s.pick = 4; let r = 0, base = 0; const plain = game(7);
+  for (let i = 0; i < 40000; i++) { if (parseId(lucky.rollOne().id).tier >= 2) r++; if (parseId(plain.rollOne().id).tier >= 2) base++; }
+  assert.ok(r > base * 4, `×5 donne bien plus de raretés (${r} contre ${base})`);
+  g.s.pick = PICKAXES.length - 1; g.s.credits = 1e12; assert.ok(!g.buyPick(), 'dernière pioche');
+  assert.equal(validateSave(JSON.parse(JSON.stringify({ ...g.s, pick: 99 }))).pick, PICKAXES.length - 1);
 });
 
-test('défis du jour : pixel du jour, chasse aux couleurs, défi de fusion', () => {
-  const g = game(1);
-  const d = g.s.daily;
-  assert.equal(d.day, dayKey(weekday()));
-  assert.equal(d.dailyId, DAILY_PIXELS[1].id, 'mardi');
-  const target = SPECIES.find((s) => s.group === d.hunt.group);
-  const c0 = g.s.credits;
-  for (let i = 0; i < 5; i++) g.add({ id: target.id, effect: 'none', anomaly: '' });
-  assert.ok(d.hunt.done); assert.equal(g.s.stats.hunts, 1); assert.ok(g.s.credits >= c0 + 400);
-  const g2 = game(1, defaultSave(), () => new Date(2026, 11, 16, 12));
-  assert.notEqual(g2.s.daily.day, d.day);
-});
-
-test('anomalies : collection séparée, valeur ×5, badge', () => {
-  const g = game(1);
-  const id = SPECIES[0].id;
-  const r = g.add({ id, effect: 'none', anomaly: 'ghost' });
-  assert.ok(r.newAnomaly); assert.equal(g.s.anomalies.ghost.n, 1); assert.equal(r.value, 5);
-  g.afterChange(); assert.ok(g.s.badges.includes('anomaly'));
-  assert.equal(ANOMALIES.length, 8);
-});
-
-test('atelier : achat, coût croissant, maximum', () => {
-  const g = game(1); g.s.credits = 1e9;
-  for (let i = 0; i < 30; i++) g.buy('luck');
-  assert.equal(g.s.upgrades.luck, 20);
-  assert.ok(!g.buy('luck'));
-  assert.ok(g.buy('auto')); assert.ok(!g.buy('auto'));
-});
-
-test('sauvegarde : aller-retour et données abîmées', () => {
+test('sauvegarde : aller-retour, données abîmées, reprise d\'une sauvegarde v1', () => {
   const g = game(2); for (let i = 0; i < 50; i++) g.generate();
   const back = validateSave(JSON.parse(JSON.stringify(g.s)));
-  assert.deepEqual(back.pixels, g.s.pixels); assert.equal(back.credits, g.s.credits);
-  const bad = validateSave({ v: 1, credits: -5, pixels: { nope: { n: 3 } }, worlds: ['space'], world: 'inferno', showcase: [{ s: 'x' }] });
-  assert.equal(bad.credits, 0); assert.deepEqual(bad.pixels, {}); assert.deepEqual(bad.worlds, ['city', 'space']); assert.equal(bad.world, 'city');
-  assert.equal(validateSave(null).v, 1);
+  assert.deepEqual(back.inv, g.s.inv); assert.equal(back.credits, g.s.credits); assert.deepEqual(back.found, g.s.found);
+  const bad = validateSave({ v: 2, credits: -5, inv: [{ id: 'p99-x' }, { id: '<b>' }, null], showcase: [{ s: 'x' }], stats: { bestId: 'nope', best: 7 } });
+  assert.equal(bad.credits, 0); assert.deepEqual(bad.inv, []); assert.equal(bad.showcase[0], null); assert.equal(bad.stats.best, -1);
+  const old = validateSave({ v: 1, name: 'Ced', credits: 500, level: 7, upgrades: { luck: 3, magnet: 2 }, pixels: { 'city-neon-lime': { n: 3 } }, worlds: ['city'], stats: { gens: 900, best: 4, bestId: 'city-x' } });
+  assert.equal(old.v, 2); assert.equal(old.name, 'Ced'); assert.equal(old.credits, 500 + 60 + 93 + 144, 'Chance remboursée'); assert.equal(old.level, 7); assert.equal(old.stats.gens, 900);
+  assert.equal(old.upgrades.luck, undefined); assert.equal(old.upgrades.magnet, 2); assert.deepEqual(old.inv, []); assert.equal(old.stats.best, -1);
+  assert.equal(validateSave(null).v, 2);
 });
 
-test('semaine ISO pour l\'événement communautaire', () => {
+test('résumé public compatible avec le serveur', () => {
+  const g = game(1); for (let i = 0; i < 30; i++) g.generate();
+  const s = g.summary();
+  assert.match(s.bestId, /^[a-z0-9_-]{3,48}$/);
+  assert.equal(s.showcase.length, 10);
   assert.equal(weekKey(new Date(2026, 11, 15)), '2026-W51');
-  assert.equal(weekKey(new Date(2027, 0, 1)), '2026-W53');
+  assert.equal(RARITIES.length, 15);
 });
 
-test('rolls bonus : 10e génération ×2, 100e ×10', () => {
-  const g = game(1);
-  let lucky = [], sup = [];
-  for (let i = 1; i <= 100; i++) { const k = g.nextRollKind(); if (k === 'lucky') lucky.push(i); if (k === 'super') sup.push(i); const out = g.generate(); assert.equal(out.kind, k); assert.equal(g.bonus, 1, 'bonus remis à zéro'); }
-  assert.deepEqual(lucky, [10, 20, 30, 40, 50, 60, 70, 80, 90]); assert.deepEqual(sup, [100]);
-});
-
-test('combo : monte si on génère vite, retombe sinon, crédits jusqu\'à ×2', () => {
-  let t = new Date(2026, 11, 15, 12).getTime();
-  const g = new Game(defaultSave(), { rng: rng(4), now: () => new Date(t) });
-  for (let i = 0; i < 60; i++) { g.generate(); t += 1000; }
-  assert.equal(g.s.combo, 50); assert.equal(comboMult(50), 2); assert.equal(g.s.stats.bestCombo, 50);
-  t += 10000; g.generate(); assert.equal(g.s.combo, 0);
-});
-
-test('niveau d\'explorateur : XP, passage de niveau, récompense', () => {
-  const g = game(1); const levels = [];
-  g.on((type, d) => type === 'level' && levels.push(d.level));
-  const c0 = g.s.credits;
-  g.addXp(xpNeed(1) + xpNeed(2) + 3);
-  assert.equal(g.s.level, 3); assert.equal(g.s.xp, 3); assert.deepEqual(levels, [2, 3]);
-  assert.equal(g.s.credits - c0, 60 * 2 + 60 * 3);
-  const out = g.generate(); assert.ok(out[0].xp >= 1);
-  assert.equal(validateSave(JSON.parse(JSON.stringify(g.s))).level, 3);
+test('les 50 pixels les plus rares sont fixes, nommés et toujours identiques', () => {
+  assert.equal(LEGENDS.length, 50);
+  assert.equal(new Set(LEGENDS.map((l) => l.name)).size, 50);
+  assert.equal(LEGENDS[0].name, 'ONE'); assert.equal(LEGENDS[0].tier, 14);
+  for (let i = 1; i < 50; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
+  for (const l of LEGENDS) { const g = genesOf(legendId(l)); assert.equal(g.name, l.name); assert.equal(g.legend, l); }
+  const g = game(9); g.s.pick = 29; const got = new Set();
+  for (let i = 0; i < 3000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (p.tier >= 8) { assert.ok(genesOf(r.id).legend, 'au-dessus de Transcendant : une légende'); got.add(r.id); } }
+  assert.ok(got.size > 5);
+  const r = g.add({ id: legendId(LEGENDS[10]), effect: 'none', anomaly: '' });
+  assert.ok(r.newLegend && r.isNew); assert.ok(!g.add({ id: legendId(LEGENDS[10]), effect: 'none', anomaly: '' }).newLegend);
+  assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).legends, g.s.legends);
 });

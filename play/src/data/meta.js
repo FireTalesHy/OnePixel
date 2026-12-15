@@ -1,10 +1,44 @@
-// Améliorations de l'atelier, badges, défis du jour.
+// Pioches (la seule source de chance), améliorations de l'atelier, badges, défis du jour.
+/** Chaque pioche multiplie la chance de tous les tirages. On les achète dans l'ordre. */
+export const PICKAXES = [
+  { name: 'Pioche en bois', mult: 1, cost: 0, col: ['#a8743a', '#d9a35f', '#6b4520'] },
+  { name: 'Pioche en pierre', mult: 1.5, cost: 250, col: ['#8d939e', '#c2c7d0', '#555b66'] },
+  { name: 'Pioche en cuivre', mult: 2, cost: 600, col: ['#d9824a', '#ffc09a', '#8a4421'] },
+  { name: 'Pioche en fer', mult: 3, cost: 1200, col: ['#c9d1dc', '#f4f7fb', '#7d8794'] },
+  { name: 'Pioche en or', mult: 5, cost: 2500, col: ['#ffc928', '#fff28a', '#c07a00'] },
+  { name: 'Pioche en diamant', mult: 8, cost: 5000, col: ['#4de8ff', '#c8fbff', '#1590b8'] },
+  { name: 'Pioche en émeraude', mult: 12, cost: 9000, col: ['#2fe07a', '#a6ffc8', '#0d8a45'] },
+  { name: 'Pioche en rubis', mult: 18, cost: 15000, col: ['#ff2e4d', '#ff9aa8', '#9a0018'] },
+  { name: 'Pioche en saphir', mult: 27, cost: 25000, col: ['#2f6bff', '#a8c0ff', '#0b2a9a'] },
+  { name: 'Pioche en améthyste', mult: 40, cost: 40000, col: ['#b45cff', '#e7c4ff', '#6a1cc0'] },
+  { name: 'Pioche en obsidienne', mult: 60, cost: 65000, col: ['#3a2a5c', '#8a6bd0', '#150c26'], glow: '#3a2a5c' },
+  { name: 'Pioche néon', mult: 100, cost: 100000, col: ['#ff3df2', '#ffb3f9', '#8a00a0'], glow: '#ff3df2' },
+  { name: 'Pioche plasma', mult: 200, cost: 150000, col: ['#ff8a1f', '#fff2a0', '#c02a00'], glow: '#ff8a1f' },
+  { name: 'Pioche cristal stellaire', mult: 400, cost: 250000, col: ['#bff8ff', '#ffffff', '#5ac8e8'], glow: '#bff8ff' },
+  { name: 'Pioche météorite', mult: 1000, cost: 400000, col: ['#7a5a48', '#ffb070', '#3a2418'], glow: '#7a5a48' },
+  { name: 'Pioche cosmique', mult: 2500, cost: 650000, col: ['#4d6bff', '#b8c6ff', '#1a1f7a'], glow: '#4d6bff', stars: true },
+  { name: 'Pioche nébuleuse', mult: 6000, cost: 1000000, col: ['#d14dff', '#ffb8f0', '#4a1a7a'], glow: '#d14dff', stars: true },
+  { name: 'Pioche pulsar', mult: 15000, cost: 2000000, col: ['#7cf7ff', '#ffffff', '#2a6aff'], glow: '#7cf7ff', stars: true },
+  { name: 'Pioche quasar', mult: 40000, cost: 4500000, col: ['#fff35c', '#ffffff', '#ff6a00'], glow: '#fff35c', stars: true },
+  { name: 'Pioche supernova', mult: 100000, cost: 10000000, col: ['#ff6a2b', '#fff0a0', '#a3120a'], glow: '#ff6a2b', stars: true },
+  { name: 'Pioche trou noir', mult: 300000, cost: 25000000, col: ['#16121f', '#7a6aaa', '#000000'], glow: '#b48cff', stars: true },
+  { name: 'Pioche du Néant', mult: 1000000, cost: 60000000, col: ['#0b0714', '#5a4a7a', '#000000'], glow: '#b48cff', stars: true },
+  { name: 'Pioche temporelle', mult: 3000000, cost: 200000000, col: ['#ffd23f', '#fff8d0', '#5a7a9a'], glow: '#ffd23f', stars: true },
+  { name: 'Pioche dimensionnelle', mult: 10000000, cost: 450000000, col: ['#2bffd5', '#e8fffb', '#5a2aff'], glow: '#2bffd5', stars: true },
+  { name: 'Pioche céleste', mult: 40000000, cost: 1500000000, col: ['#c9f4ff', '#ffffff', '#6fd3ff'], glow: '#c9f4ff', stars: true },
+  { name: 'Pioche astrale', mult: 150000000, cost: 4500000000, col: ['#4d5bff', '#b9c2ff', '#1b1f6e'], glow: '#4d5bff', stars: true },
+  { name: 'Pioche primordiale', mult: 600000000, cost: 15000000000, col: ['#a3120a', '#ffd08a', '#200000'], glow: '#a3120a', stars: true },
+  { name: 'Pioche éternelle', mult: 2500000000, cost: 45000000000, col: ['#ffffff', '#ffe08a', '#9aa3b8'], glow: '#ffffff', stars: true, rainbow: true },
+  { name: 'Pioche infinie', mult: 10000000000, cost: 150000000000, col: ['#2bffd5', '#ffffff', '#000000'], glow: '#2bffd5', stars: true, rainbow: true },
+  { name: 'Pioche ONE', mult: 50000000000, cost: 450000000000, col: ['#ffffff', '#ffffff', '#000000'], glow: '#ffffff', stars: true, rainbow: true },
+];
+export const multLabel = (m) => (m < 1e6 ? `×${m.toLocaleString('fr-FR')}` : `×${(m >= 1e9 ? m / 1e9 : m / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${m >= 1e9 ? 'Md' : 'M'}`);
+
 export const UPGRADES = [
-  { id: 'luck', name: 'Chance', icon: '🍀', max: 20, base: 60, growth: 1.55, desc: (l) => `Chances de rareté ×${(1 + 0.1 * l).toFixed(1).replace('.', ',')}` },
   { id: 'speed', name: 'Vitesse', icon: '⚡', max: 10, base: 40, growth: 1.6, desc: (l) => `Génération en ${(1.2 * Math.pow(0.88, l)).toFixed(2).replace('.', ',')} s` },
-  { id: 'multi', name: 'Multi-génération', icon: '✳️', max: 4, base: 800, growth: 6, desc: (l) => `${1 + l} pixel${l ? 's' : ''} par génération` },
   { id: 'auto', name: 'Auto-générateur', icon: '🤖', max: 1, base: 300, growth: 1, desc: (l) => (l ? 'Génère tout seul quand il est activé' : 'Débloque la génération automatique') },
-  { id: 'magnet', name: 'Aimant à fragments', icon: '🧲', max: 10, base: 120, growth: 1.7, desc: (l) => `Fragments du recyclage ×${(1 + 0.2 * l).toFixed(1).replace('.', ',')}` },
+  { id: 'magnet', name: 'Recycleur', icon: '♻️', max: 10, base: 120, growth: 1.7, desc: (l) => `Crédits du recyclage ×${(1 + 0.2 * l).toFixed(1).replace('.', ',')}` },
+  { id: 'storage', name: 'Coffre', icon: '🗄️', max: 8, base: 400, growth: 2.1, desc: (l) => `${200 + 100 * l} places dans la collection` },
   { id: 'detector', name: 'Détecteur d\'anomalies', icon: '📡', max: 10, base: 500, growth: 1.8, desc: (l) => `Anomalies ×${(1 + 0.25 * l).toFixed(2).replace('.', ',')}` },
 ];
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -23,27 +57,33 @@ export const BADGES = [
   { id: 'mythic', icon: '💗', name: 'Mythe vivant', desc: 'Obtenir un pixel Mythique', test: (s) => s.stats.best >= 5 },
   { id: 'divine', icon: '👼', name: 'Touché par la grâce', desc: 'Obtenir un pixel Divin', test: (s) => s.stats.best >= 6 },
   { id: 'transcendent', icon: '🔆', name: 'Au-delà de la couleur', desc: 'Obtenir un pixel Transcendant', test: (s) => s.stats.best >= 7 },
-  { id: 'c25', icon: '📗', name: 'Collectionneur', desc: '25 pixels différents', test: (s) => s.counts.unique >= 25 },
-  { id: 'c100', icon: '📘', name: 'Archiviste', desc: '100 pixels différents', test: (s) => s.counts.unique >= 100 },
-  { id: 'c200', icon: '📙', name: 'Conservateur', desc: '200 pixels différents', test: (s) => s.counts.unique >= 200 },
-  { id: 'c300', icon: '🏛️', name: 'Bibliothécaire', desc: '300 pixels différents', test: (s) => s.counts.unique >= 300 },
-  { id: 'c500', icon: '📚', name: 'Érudit', desc: '500 pixels différents', test: (s) => s.counts.unique >= 500 },
-  { id: 'c700', icon: '👑', name: 'Encyclopédie', desc: 'Les 700 pixels', test: (s) => s.counts.unique >= 700 },
+  { id: 'celestial', icon: '☁️', name: 'Dans les nuages', desc: 'Obtenir un pixel Céleste', test: (s) => s.stats.best >= 8 },
+  { id: 'astral', icon: '🌠', name: 'Voyage astral', desc: 'Obtenir un pixel Astral', test: (s) => s.stats.best >= 9 },
+  { id: 'cosmic', icon: '🌌', name: 'Poussière d\'étoiles', desc: 'Obtenir un pixel Cosmique', test: (s) => s.stats.best >= 10 },
+  { id: 'eternal', icon: '⏳', name: 'Hors du temps', desc: 'Obtenir un pixel Éternel', test: (s) => s.stats.best >= 11 },
+  { id: 'primordial', icon: '🌋', name: 'Aux origines', desc: 'Obtenir un pixel Primordial', test: (s) => s.stats.best >= 12 },
+  { id: 'infinite', icon: '♾️', name: 'Sans limite', desc: 'Obtenir un pixel Infini', test: (s) => s.stats.best >= 13 },
+  { id: 'one', icon: '☝️', name: 'THE ONE', desc: 'Obtenir le pixel ONE', test: (s) => s.stats.best >= 14 },
+  { id: 'legend1', icon: '📜', name: 'Première légende', desc: 'Trouver l\'un des 50 pixels légendaires', test: (s) => s.counts.legends >= 1 },
+  { id: 'legend10', icon: '🏛️', name: 'Panthéon', desc: '10 des 50 pixels légendaires', test: (s) => s.counts.legends >= 10 },
+  { id: 'legend50', icon: '👑', name: 'Les 50', desc: 'Tous les pixels légendaires', test: (s) => s.counts.legends >= 50 },
   { id: 'anomaly', icon: '👁️', name: 'Ça bug ?', desc: 'Trouver une anomalie', test: (s) => s.counts.anomalyTypes >= 1 },
   { id: 'anomaly4', icon: '🧿', name: 'Chasseur d\'anomalies', desc: '4 types d\'anomalies', test: (s) => s.counts.anomalyTypes >= 4 },
   { id: 'anomaly8', icon: '🕳️', name: 'Hors de la matrice', desc: 'Les 8 anomalies', test: (s) => s.counts.anomalyTypes >= 8 },
-  { id: 'fusion', icon: '⚗️', name: 'Alchimiste', desc: 'Réussir une fusion', test: (s) => s.counts.recipes >= 1 },
-  { id: 'fusion10', icon: '🧪', name: 'Grand alchimiste', desc: '10 recettes découvertes', test: (s) => s.counts.recipes >= 10 },
-  { id: 'fusion20', icon: '📕', name: 'Livre complet', desc: 'Les 20 recettes', test: (s) => s.counts.recipes >= 20 },
-  { id: 'evolve', icon: '⬆️', name: 'Évolution', desc: 'Faire évoluer un pixel', test: (s) => s.counts.evolved >= 1 },
-  { id: 'stage4', icon: '👑', name: 'Absolu', desc: 'Amener un pixel au stade 4', test: (s) => s.counts.stage4 >= 1 },
-  { id: 'w2', icon: '❄️', name: 'Cœur gelé', desc: 'Débloquer Frozen Core', test: (s) => s.worlds.includes('frozen') },
-  { id: 'w3', icon: '🔥', name: 'Dans les flammes', desc: 'Débloquer Inferno', test: (s) => s.worlds.includes('inferno') },
-  { id: 'w4', icon: '🌌', name: 'Vers les étoiles', desc: 'Débloquer Deep Space', test: (s) => s.worlds.includes('space') },
-  { id: 'w5', icon: '📜', name: 'Code source', desc: 'Débloquer Ancient Code', test: (s) => s.worlds.includes('ancient') },
-  { id: 'world100', icon: '🗺️', name: 'Monde reconstruit', desc: 'Compléter un monde à 100 %', test: (s) => s.counts.fullWorlds >= 1 },
+  { id: 'fusion', icon: '⚗️', name: 'Alchimiste', desc: 'Réussir une fusion', test: (s) => s.stats.fusions >= 1 },
+  { id: 'fusion10', icon: '🧪', name: 'Grand alchimiste', desc: '10 fusions', test: (s) => s.stats.fusions >= 10 },
+  { id: 'fusion100', icon: '📕', name: 'Maître des fusions', desc: '100 fusions', test: (s) => s.stats.fusions >= 100 },
+  { id: 'level10', icon: '⬆️', name: 'Explorateur', desc: 'Atteindre le niveau 10', test: (s) => s.level >= 10 },
+  { id: 'level25', icon: '🏅', name: 'Vétéran', desc: 'Atteindre le niveau 25', test: (s) => s.level >= 25 },
+  { id: 'level50', icon: '🏆', name: 'Légende vivante', desc: 'Atteindre le niveau 50', test: (s) => s.level >= 50 },
+  { id: 'combo', icon: '🔥', name: 'En feu', desc: 'Combo de 50', test: (s) => s.stats.bestCombo >= 50 },
+  { id: 'pick3', icon: '⛏️', name: 'Chercheur d\'or', desc: 'Avoir la Pioche en or', test: (s) => s.pick >= 3 },
+  { id: 'pick6', icon: '💎', name: 'Mineur de légende', desc: 'Avoir la Pioche en améthyste', test: (s) => s.pick >= 6 },
+  { id: 'pick11', icon: '🌌', name: 'Mineur néon', desc: 'Avoir la Pioche néon', test: (s) => s.pick >= 11 },
+  { id: 'pick20', icon: '🕳️', name: 'Horizon des événements', desc: 'Avoir la Pioche trou noir', test: (s) => s.pick >= 20 },
+  { id: 'pick29', icon: '☝️', name: 'Au bout de la mine', desc: 'Avoir la Pioche ONE', test: (s) => s.pick >= 29 },
   { id: 'daily', icon: '📅', name: 'Pixel du jour', desc: 'Trouver un pixel du jour', test: (s) => s.counts.daily >= 1 },
-  { id: 'daily7', icon: '🗓️', name: 'Toute la semaine', desc: 'Les 7 pixels du jour', test: (s) => s.counts.daily >= 7 },
+  { id: 'daily7', icon: '🗓️', name: 'Toute la semaine', desc: '7 pixels du jour', test: (s) => s.counts.daily >= 7 },
   { id: 'hunt', icon: '🎯', name: 'Chasseur de couleurs', desc: 'Réussir une chasse aux couleurs', test: (s) => s.stats.hunts >= 1 },
   { id: 'showcase', icon: '🖼️', name: 'Vernissage', desc: 'Remplir les 10 places de la vitrine', test: (s) => s.showcase.filter(Boolean).length >= 10 },
 ];
@@ -52,9 +92,11 @@ export const BADGES = [
 export const HUNT_GROUPS = [
   { id: 'rouge', name: 'rouges', hex: '#ff2a3d' }, { id: 'bleu', name: 'bleus', hex: '#3d7bff' }, { id: 'vert', name: 'verts', hex: '#3dffb0' },
   { id: 'jaune', name: 'jaunes', hex: '#ffd23a' }, { id: 'violet', name: 'violets', hex: '#9b45ff' }, { id: 'rose', name: 'roses', hex: '#ff7ab8' },
-  { id: 'blanc', name: 'blancs', hex: '#e8fbff' }, { id: 'orange', name: 'orange', hex: '#ff8a1f' },
+  { id: 'orange', name: 'orange', hex: '#ff8a1f' },
 ];
 export const HUNT_GOAL = 5;
-export const HUNT_REWARD = { credits: 400, frags: 40 };
+export const HUNT_REWARD = { credits: 400 };
 export const FUSION_CHALLENGE_REWARD = { credits: 800 };
+/** Fusion : 4 pixels donnent toujours 1 pixel. Les 4 de la même rareté : rareté supérieure. Sinon : la meilleure rareté des 4. */
+export const FUSE_COUNT = 4;
 export const COMMUNITY_GOAL = 1000000; // générations par semaine, tous joueurs confondus

@@ -1,14 +1,23 @@
-// Les 8 raretés. odds = 1 chance sur N (avant bonus de chance). value = crédits gagnés à la génération.
+// Les 15 raretés. odds = 1 chance sur N avec la pioche de départ (×1). value = crédits gagnés à la génération.
+// Rééquilibrage : Mythique 1/15 000, Divin 1/100 000, Transcendant 1/750 000, puis ×10 par rareté jusqu'à ONE (1 sur 10 000 milliards).
 export const RARITIES = [
-  { id: 'common', name: 'Commun', odds: 2, color: '#c3cbd9', grad: ['#eef1f7', '#a3adc0', '#7d879b'], value: 1, frag: 1 },
-  { id: 'uncommon', name: 'Peu commun', odds: 10, color: '#4cf06a', grad: ['#b6ff6e', '#38e05a', '#10a83f'], value: 4, frag: 2 },
-  { id: 'rare', name: 'Rare', odds: 50, color: '#2fa8ff', grad: ['#8ee6ff', '#2fa8ff', '#1a4fff'], value: 20, frag: 4 },
-  { id: 'epic', name: 'Épique', odds: 500, color: '#b24dff', grad: ['#f0a0ff', '#b24dff', '#6a1cff'], value: 150, frag: 10 },
-  { id: 'legendary', name: 'Légendaire', odds: 5000, color: '#ffb81c', grad: ['#fff7a0', '#ffd23f', '#ff9500', '#ffd23f', '#fff7a0'], value: 1200, frag: 30 },
-  { id: 'mythic', name: 'Mythique', odds: 50000, color: '#ff2e63', grad: ['#ff9ac1', '#ff2e63', '#c3002f', '#ff2e63', '#ff9ac1'], value: 10000, frag: 100 },
-  { id: 'divine', name: 'Divin', odds: 500000, color: '#ffe9a3', grad: ['#ffffff', '#fff1b8', '#ffc94d', '#fff1b8', '#ffffff'], value: 80000, frag: 400 },
-  { id: 'transcendent', name: 'Transcendant', odds: 5000000, color: '#b48cff', grad: ['#ff4d6d', '#ffb347', '#fff35c', '#5cff9d', '#4dd8ff', '#8a6bff', '#ff4dd8', '#ff4d6d'], value: 600000, frag: 2000 },
+  { id: 'common', name: 'Commun', odds: 2, color: '#c3cbd9', grad: ['#eef1f7', '#a3adc0', '#7d879b'], value: 1 },
+  { id: 'uncommon', name: 'Peu commun', odds: 8, color: '#4cf06a', grad: ['#b6ff6e', '#38e05a', '#10a83f'], value: 3 },
+  { id: 'rare', name: 'Rare', odds: 40, color: '#2fa8ff', grad: ['#8ee6ff', '#2fa8ff', '#1a4fff'], value: 12 },
+  { id: 'epic', name: 'Épique', odds: 250, color: '#b24dff', grad: ['#f0a0ff', '#b24dff', '#6a1cff'], value: 70 },
+  { id: 'legendary', name: 'Légendaire', odds: 2000, color: '#ffb81c', grad: ['#fff7a0', '#ffd23f', '#ff9500', '#ffd23f', '#fff7a0'], value: 450 },
+  { id: 'mythic', name: 'Mythique', odds: 15000, color: '#ff2e63', grad: ['#ff9ac1', '#ff2e63', '#c3002f', '#ff2e63', '#ff9ac1'], value: 3000 },
+  { id: 'divine', name: 'Divin', odds: 100000, color: '#ffe9a3', grad: ['#ffffff', '#fff1b8', '#ffc94d', '#fff1b8', '#ffffff'], value: 18000 },
+  { id: 'transcendent', name: 'Transcendant', odds: 750000, color: '#b48cff', grad: ['#ff4d6d', '#ffb347', '#fff35c', '#5cff9d', '#4dd8ff', '#8a6bff', '#ff4dd8', '#ff4d6d'], value: 120000 },
+  { id: 'celestial', name: 'Céleste', odds: 7.5e6, color: '#9fe8ff', grad: ['#ffffff', '#c9f4ff', '#6fd3ff', '#c9f4ff', '#ffffff'], value: 1e6 },
+  { id: 'astral', name: 'Astral', odds: 7.5e7, color: '#6f7dff', grad: ['#1b1f6e', '#4d5bff', '#b9c2ff', '#4d5bff', '#1b1f6e'], value: 7.5e6 },
+  { id: 'cosmic', name: 'Cosmique', odds: 7.5e8, color: '#ff5ce1', grad: ['#3a0a5c', '#b43dff', '#ff5ce1', '#ffb0f0', '#3a0a5c'], value: 6e7 },
+  { id: 'eternal', name: 'Éternel', odds: 7.5e9, color: '#e6e9f5', grad: ['#9aa3b8', '#ffffff', '#ffe08a', '#ffffff', '#9aa3b8'], value: 4.5e8 },
+  { id: 'primordial', name: 'Primordial', odds: 7.5e10, color: '#ff6a2b', grad: ['#200000', '#a3120a', '#ff6a2b', '#ffd08a', '#a3120a', '#200000'], value: 3.5e9 },
+  { id: 'infinite', name: 'Infini', odds: 7.5e11, color: '#2bffd5', grad: ['#000000', '#0b3b3a', '#2bffd5', '#e8fffb', '#2bffd5', '#000000'], value: 2.5e10 },
+  { id: 'one', name: 'ONE', odds: 1e13, color: '#ffffff', grad: ['#000000', '#ff4d6d', '#fff35c', '#4dd8ff', '#ffffff', '#ff4dd8', '#000000'], value: 3e11 },
 ];
+export const MAX_TIER = RARITIES.length - 1;
 export const RARITY_BY_ID = Object.fromEntries(RARITIES.map((r, i) => [r.id, { ...r, tier: i }]));
 export const tierOf = (id) => RARITY_BY_ID[id]?.tier ?? 0;
 /** Format « 1 / 5 000 » lisible. */
@@ -19,4 +28,12 @@ export function gradAt(id, t) {
   const ch = (s) => Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f);
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
-export const oddsLabel = (n) => `1 / ${Math.round(n).toLocaleString('fr-FR')}`;
+/** Grands nombres lisibles : 5 000, 1,2 M, 50 Md, 3 000 Md… */
+export function bigNum(n) {
+  n = Math.round(n);
+  if (n < 1e6) return n.toLocaleString('fr-FR');
+  const u = [[1e12, ' T'], [1e9, ' Md'], [1e6, ' M']].find(([v]) => n >= v);
+  const x = n / u[0];
+  return `${x >= 100 ? Math.round(x).toLocaleString('fr-FR') : x.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}${u[1]}`;
+}
+export const oddsLabel = (n) => `1 / ${bigNum(n)}`;

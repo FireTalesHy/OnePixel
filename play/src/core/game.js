@@ -1,24 +1,16 @@
-import { RARITIES, RARITY_BY_ID, tierOf } from '../data/rarities.js';
-import { WORLDS, WORLD_BY_ID } from '../data/worlds.js';
-import { SPECIES, SPECIES_BY_ID, speciesOf } from '../data/species.js';
-import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_PIXELS, DAILY_CHANCE, RECIPES, STAGES } from '../data/extras.js';
-import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD } from '../data/meta.js';
-
-export const WORLD_SIZE = Object.fromEntries(WORLDS.map((w) => [w.id, SPECIES.filter((s) => s.world === w.id).length]));
-export const ALL = Object.fromEntries([...SPECIES, ...DAILY_PIXELS, ...RECIPES].map((s) => [s.id, s]));
-export const WORLD_MILESTONES = [
-  { pct: 25, credits: 500, luck: 0.05 }, { pct: 50, credits: 2500, luck: 0.05 },
-  { pct: 75, credits: 10000, luck: 0.1 }, { pct: 100, credits: 40000, luck: 0.2 },
-];
+import { RARITIES, RARITY_BY_ID, MAX_TIER } from '../data/rarities.js';
+import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_CHANCE } from '../data/extras.js';
+import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD, FUSE_COUNT, PICKAXES } from '../data/meta.js';
+import { genes, genesOf, parseId, pixelId, randomSeed, hashStr, legendId } from './procgen.js';
+import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier } from '../data/legends.js';
 
 /** Niveau d'explorateur : XP demandée pour passer au niveau suivant, et récompense. */
 export const xpNeed = (level) => Math.round(25 * Math.pow(1.22, level - 1));
 export const levelReward = (level) => 60 * level;
-/** Rolls bonus : chaque 10e génération est un Roll chanceux (×2), chaque 100e un Super roll (×10). */
-export const LUCKY_EVERY = 10, SUPER_EVERY = 100, LUCKY_MULT = 2, SUPER_MULT = 10;
 /** Combo : générer sans traîner fait monter le combo (jusqu'à 50) et les crédits gagnés (jusqu'à ×2). */
 export const COMBO_WINDOW = 3000, COMBO_MAX = 50;
 export const comboMult = (c) => 1 + Math.min(COMBO_MAX, c) * 0.02;
+export const DAILY_TIER = 3;
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** Semaine ISO (pour l'événement communautaire). */
 export function weekKey(d = new Date()) {
@@ -29,63 +21,62 @@ export function weekKey(d = new Date()) {
   return `${t.getUTCFullYear()}-W${String(Math.ceil(((t - y0) / 86400000 + 1) / 7)).padStart(2, '0')}`;
 }
 export const isWeekend = (d = new Date()) => d.getDay() === 0 || d.getDay() === 6;
-const hash = (str) => [...str].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+export const dailyPixelId = (day) => pixelId(DAILY_TIER, hashStr(`daily:${day}`));
 
 export function defaultSave() {
   return {
-    v: 1, name: 'Explorateur', id: '', key: '',
-    credits: 0, frags: Object.fromEntries(WORLDS.map((w) => [w.id, 0])),
-    upgrades: {}, world: 'city', worlds: ['city'], milestones: {},
-    pixels: {}, anomalies: {}, recipes: [], dailyFound: [], badges: [],
+    v: 2, name: 'Explorateur', id: '', key: '',
+    credits: 0, upgrades: {}, uid: 1,
+    inv: [], found: Array(RARITIES.length).fill(0), legends: [], anomalies: {}, dailyFound: [], badges: [],
     showcase: Array(10).fill(null),
-    stats: { gens: 0, best: -1, bestId: '', bestAnomaly: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, evolutions: 0, bestCombo: 0 },
+    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0 },
+    pick: 0,
     level: 1, xp: 0, rolls: 0, combo: 0, lastRoll: 0,
     daily: { day: '', hunt: null, fusion: null },
     auto: false, history: [], community: { pending: 0, reached: '' },
-    settings: { sound: true, reduced: false, skipCommon: false, spin: true },
+    settings: { sound: true, reduced: false, spin: true },
   };
 }
 
-/** Vérifie et complète une sauvegarde lue du stockage local (jamais de plantage sur des données abîmées). */
+/** Vérifie et complète une sauvegarde (v2), ou reprend ce qui peut l'être d'une sauvegarde v1 (avant les pixels infinis). */
 export function validateSave(raw) {
   const d = defaultSave();
-  if (!raw || typeof raw !== 'object' || raw.v !== 1) return d;
+  if (!raw || typeof raw !== 'object' || (raw.v !== 1 && raw.v !== 2)) return d;
   const num = (v, def = 0) => (Number.isFinite(v) && v >= 0 ? v : def);
-  const s = { ...d, ...raw };
+  const s = d;
   s.name = String(raw.name || d.name).slice(0, 20);
+  s.id = String(raw.id || ''); s.key = String(raw.key || '');
   s.credits = num(raw.credits);
-  s.frags = { ...d.frags };
-  for (const w of WORLDS) s.frags[w.id] = num(raw.frags?.[w.id]);
-  s.worlds = Array.isArray(raw.worlds) ? raw.worlds.filter((w) => WORLD_BY_ID[w]) : ['city'];
-  if (!s.worlds.includes('city')) s.worlds.unshift('city');
-  if (!s.worlds.includes(s.world)) s.world = 'city';
-  s.pixels = {};
-  for (const [id, p] of Object.entries(raw.pixels || {})) {
-    if (!ALL[id] || !p) continue;
-    s.pixels[id] = { n: Math.floor(num(p.n)), total: Math.floor(num(p.total, p.n || 0)), stage: Math.min(4, Math.max(1, Math.floor(num(p.stage, 1)))), effects: typeof p.effects === 'object' && p.effects ? p.effects : {} };
-  }
-  s.anomalies = {};
-  for (const a of ANOMALIES) if (raw.anomalies?.[a.id]) s.anomalies[a.id] = { n: Math.floor(num(raw.anomalies[a.id].n)), total: Math.floor(num(raw.anomalies[a.id].total)), last: String(raw.anomalies[a.id].last || '') };
-  s.recipes = (raw.recipes || []).filter((r) => ALL[r]);
-  s.dailyFound = (raw.dailyFound || []).filter((r) => ALL[r]);
-  s.badges = (raw.badges || []).filter((b) => BADGES.some((x) => x.id === b));
-  s.showcase = Array.from({ length: 10 }, (_, i) => { const x = raw.showcase?.[i]; return x && ALL[x.s] ? x : null; });
-  s.stats = { ...d.stats, ...(raw.stats || {}) };
-  s.upgrades = {};
   for (const [k, v] of Object.entries(raw.upgrades || {})) if (UPGRADE_BY_ID[k]) s.upgrades[k] = Math.min(UPGRADE_BY_ID[k].max, Math.floor(num(v)));
-  s.history = Array.isArray(raw.history) ? raw.history.slice(0, 30) : [];
-  s.settings = { ...d.settings, ...(raw.settings || {}) };
-  s.community = { ...d.community, ...(raw.community || {}) };
+  // améliorations retirées (Chance, Multi-génération) : remboursées
+  const OLD = { luck: [60, 1.55, 20], multi: [800, 6, 4] };
+  for (const [k, [base, growth, max]] of Object.entries(OLD)) for (let l = 0; l < Math.min(max, Math.floor(num(raw.upgrades?.[k]))); l++) s.credits += Math.round(base * Math.pow(growth, l));
   s.level = Math.max(1, Math.min(999, Math.floor(num(raw.level, 1)) || 1));
   s.xp = Math.floor(num(raw.xp));
   s.rolls = Math.floor(num(raw.rolls));
-  s.combo = 0; s.lastRoll = 0;
-  s.milestones = typeof raw.milestones === 'object' && raw.milestones ? raw.milestones : {};
+  s.pick = Math.min(PICKAXES.length - 1, Math.floor(num(raw.pick)));
+  s.stats = { ...d.stats, ...(raw.stats || {}) };
+  for (const k of Object.keys(d.stats)) if (k !== 'bestId' && !Number.isFinite(s.stats[k])) s.stats[k] = d.stats[k];
+  s.settings = { ...d.settings, ...(raw.settings || {}) };
+  s.community = { ...d.community, ...(raw.community || {}) };
+  s.auto = !!raw.auto;
+  s.badges = (raw.badges || []).filter((b) => BADGES.some((x) => x.id === b));
+  if (raw.v === 1) { s.stats.bestId = ''; s.stats.best = -1; s.badges = s.badges.filter((b) => !['rare', 'epic', 'legendary', 'mythic', 'divine', 'transcendent', 'fusion'].includes(b)); return s; }
+  if (!parseId(s.stats.bestId)) { s.stats.bestId = ''; s.stats.best = -1; }
+  s.uid = Math.floor(num(raw.uid, 1)) || 1;
+  s.inv = (Array.isArray(raw.inv) ? raw.inv : []).filter((x) => x && parseId(x.id)).map((x) => ({ u: Math.floor(num(x.u)), id: x.id, e: x.e || 'none', a: x.a || '', f: !!x.f }));
+  s.found = Array.from({ length: RARITIES.length }, (_, i) => Math.floor(num(raw.found?.[i])));
+  for (const a of ANOMALIES) if (raw.anomalies?.[a.id]) s.anomalies[a.id] = { total: Math.floor(num(raw.anomalies[a.id].total)), last: parseId(raw.anomalies[a.id].last) ? raw.anomalies[a.id].last : '' };
+  s.legends = (Array.isArray(raw.legends) ? raw.legends : []).filter((id) => LEGENDS.some((l) => legendId(l) === id));
+  s.dailyFound = (raw.dailyFound || []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x)).slice(-60);
+  s.showcase = Array.from({ length: 10 }, (_, i) => { const x = raw.showcase?.[i]; return x && parseId(x.s) ? { s: x.s, e: x.e || 'none', a: x.a || '' } : null; });
+  s.history = (Array.isArray(raw.history) ? raw.history : []).filter((x) => x && parseId(x.id)).slice(0, 30);
+  s.daily = raw.daily && typeof raw.daily === 'object' ? raw.daily : d.daily;
   return s;
 }
 
 /**
- * Le jeu : génération, collection, recyclage, évolution, fusion, mondes, défis et badges.
+ * Le jeu : génération procédurale, collection, recyclage, fusion, défis, badges.
  * Ne touche ni au DOM ni au stockage : la sauvegarde est un objet simple, rng et date sont injectables.
  */
 export class Game {
@@ -94,23 +85,23 @@ export class Game {
     this.listeners = [];
     this.ensureDaily();
   }
-
   on(fn) { this.listeners.push(fn); }
   emit(type, data = {}) { for (const fn of this.listeners) fn(type, data); }
   lvl(id) { return this.s.upgrades[id] || 0; }
+  capacity() { return 200 + 100 * this.lvl('storage'); }
 
-  // ---------- chance ----------
-  luck() {
-    const worldLuck = Object.values(this.s.milestones).flat().reduce((a, pct) => a + (WORLD_MILESTONES.find((m) => m.pct === pct)?.luck || 0), 0);
-    let l = (1 + 0.1 * this.lvl('luck')) * (1 + worldLuck);
-    if (isWeekend(this.now())) l *= 2; // Lucky Weekend
-    if (this.s.community.reached === weekKey(this.now())) l *= 1.25; // objectif communautaire atteint
-    return l * (this.bonus || 1);
-  }
-  /** Type du prochain roll : '' | 'lucky' | 'super'. */
-  nextRollKind() {
-    const n = this.s.rolls + 1;
-    return n % SUPER_EVERY === 0 ? 'super' : n % LUCKY_EVERY === 0 ? 'lucky' : '';
+  // ---------- chance : uniquement la pioche ----------
+  pickaxe() { return PICKAXES[this.s.pick]; }
+  nextPickaxe() { return PICKAXES[this.s.pick + 1] || null; }
+  luck() { return this.pickaxe().mult; }
+  /** Achète la pioche suivante (dans l'ordre). */
+  buyPick() {
+    const nx = this.nextPickaxe();
+    if (!nx || this.s.credits < nx.cost) return false;
+    this.s.credits -= nx.cost; this.s.pick++;
+    this.emit('pick', { pick: this.s.pick, ...nx });
+    this.afterChange();
+    return true;
   }
   addXp(n) {
     const s = this.s;
@@ -120,10 +111,8 @@ export class Game {
     return ups;
   }
   rollTime() { return 1.2 * Math.pow(0.88, this.lvl('speed')); }
-  perRoll() { return 1 + this.lvl('multi'); }
-  /** Probabilité affichée d'une rareté (1 chance sur N) avec la chance actuelle. */
+  perRoll() { return 1; } // un seul pixel par tirage
   oddsOf(rarityId) { const r = RARITY_BY_ID[rarityId]; return r.tier === 0 ? 2 : r.odds / this.luck(); }
-
   pickWeighted(list) {
     const total = list.reduce((a, x) => a + x.weight, 0);
     let r = this.rng() * total;
@@ -131,69 +120,70 @@ export class Game {
     return list[0];
   }
 
-  /** Un tirage : pixel du jour, rareté (de la plus rare à la plus commune), pixel du monde actif, effet, anomalie. */
+  /** Un tirage : pixel du jour (rare), sinon rareté de la plus rare à la plus commune et une graine au hasard. */
   rollOne() {
     const L = this.luck();
-    let sp = null;
-    if (this.rng() < DAILY_CHANCE * L) sp = ALL[this.s.daily.dailyId];
-    if (!sp) {
+    let id;
+    if (this.rng() < DAILY_CHANCE) id = this.s.daily.dailyId; // la pioche ne change pas la chance du pixel du jour
+    else {
       let tier = 0;
       for (let i = RARITIES.length - 1; i >= 1; i--) if (this.rng() < L / RARITIES[i].odds) { tier = i; break; }
-      const pool = speciesOf(this.s.world, RARITIES[tier].id);
-      sp = pool[Math.floor(this.rng() * pool.length)];
+      if (tier >= LEGEND_MIN_TIER) { const l = legendsOfTier(tier); id = legendId(l[Math.floor(this.rng() * l.length)]); }
+      else id = pixelId(tier, randomSeed(this.rng));
     }
     const effect = this.pickWeighted(EFFECTS).id;
     const anomaly = this.rng() < ANOMALY_CHANCE * (1 + 0.25 * this.lvl('detector')) ? this.pickWeighted(ANOMALIES).id : '';
-    return { id: sp.id, effect, anomaly };
+    return { id, effect, anomaly };
   }
 
-  /** Ajoute un pixel trouvé à la collection et applique ses conséquences. */
-  add(r) {
-    const s = this.s, sp = ALL[r.id], tier = tierOf(sp.rarity);
-    const p = s.pixels[r.id] || (s.pixels[r.id] = { n: 0, total: 0, stage: 1, effects: {} });
-    r.isNew = p.total === 0;
-    r.newEffect = r.effect !== 'none' && !p.effects[r.effect];
-    p.n++; p.total++;
-    p.effects[r.effect] = (p.effects[r.effect] || 0) + 1;
-    r.rarity = sp.rarity; r.tier = tier;
-    let value = RARITY_BY_ID[sp.rarity].value;
+  /** Ajoute un pixel à la collection (et recycle le plus faible s'il n'y a plus de place). */
+  add(r, { fusion = false } = {}) {
+    const s = this.s, px = genesOf(r.id), tier = px.tier;
+    r.tier = tier; r.rarity = px.rarity; r.px = px;
+    r.u = s.uid++;
+    s.found[tier]++;
+    r.isNew = tier >= 2 && s.found[tier] === 1; // première fois dans cette rareté
+    if (px.legend && !s.legends.includes(r.id)) { s.legends.push(r.id); r.newLegend = true; r.isNew = true; }
+    let value = RARITY_BY_ID[px.rarity].value;
     if (r.anomaly) {
-      const a = s.anomalies[r.anomaly] || (s.anomalies[r.anomaly] = { n: 0, total: 0, last: '' });
+      const a = s.anomalies[r.anomaly] || (s.anomalies[r.anomaly] = { total: 0, last: '' });
       r.newAnomaly = a.total === 0;
-      a.n++; a.total++; a.last = r.id;
+      a.total++; a.last = r.id;
       value *= 5;
-      if (!s.stats.bestAnomaly) s.stats.bestAnomaly = r.anomaly;
     }
-    s.credits += value; r.value = value;
-    if (sp.daily && !s.dailyFound.includes(sp.id)) s.dailyFound.push(sp.id);
-    if (tier > s.stats.best || (tier === s.stats.best && !s.stats.bestId)) { s.stats.best = tier; s.stats.bestId = r.id; }
-    // chasse aux couleurs
+    if (!fusion) { s.credits += value; r.value = value; } else r.value = 0;
+    const isDaily = r.id === s.daily.dailyId;
+    if (isDaily && !s.dailyFound.includes(s.daily.day)) { s.dailyFound.push(s.daily.day); r.daily = true; }
+    if (tier > s.stats.best) { s.stats.best = tier; s.stats.bestId = r.id; }
     const h = s.daily.hunt;
-    if (h && !h.done && sp.group === h.group) {
+    if (!fusion && h && !h.done && px.group === h.group) {
       h.n++;
-      if (h.n >= HUNT_GOAL) { h.done = true; s.stats.hunts++; s.credits += HUNT_REWARD.credits; s.frags[s.world] += HUNT_REWARD.frags; this.emit('hunt', { group: h.group }); }
+      if (h.n >= HUNT_GOAL) { h.done = true; s.stats.hunts++; s.credits += HUNT_REWARD.credits; this.emit('hunt', { group: h.group }); }
     }
+    s.inv.push({ u: r.u, id: r.id, e: r.effect || 'none', a: r.anomaly || '', f: false });
+    if (s.inv.length > this.capacity()) r.autoRecycled = this.trimInventory();
     s.history.unshift({ id: r.id, e: r.effect, a: r.anomaly });
     s.history.length = Math.min(s.history.length, 30);
     return r;
+  }
+  /** Collection pleine : on recycle le pixel le moins rare (le plus ancien), jamais un favori. */
+  trimInventory() {
+    const s = this.s;
+    let worst = -1;
+    s.inv.forEach((x, i) => { if (x.f) return; if (worst < 0 || parseId(x.id).tier < parseId(s.inv[worst].id).tier) worst = i; });
+    if (worst < 0) return 0;
+    return this.recycle([s.inv[worst].u]).credits;
   }
 
   /** Une génération : 1 à 5 pixels selon la Multi-génération. */
   generate() {
     this.ensureDaily();
     const s = this.s, t = this.now().getTime();
-    // combo
     s.combo = t - s.lastRoll <= COMBO_WINDOW ? Math.min(COMBO_MAX, s.combo + 1) : 0;
     s.lastRoll = t;
     if (s.combo > s.stats.bestCombo) s.stats.bestCombo = s.combo;
-    // roll bonus
-    const kind = this.nextRollKind();
     s.rolls++;
-    this.bonus = kind === 'super' ? SUPER_MULT : kind === 'lucky' ? LUCKY_MULT : 1;
-    const out = [];
-    for (let i = 0; i < this.perRoll(); i++) out.push(this.add(this.rollOne()));
-    this.bonus = 1;
-    // crédits du combo et expérience
+    const out = [this.add(this.rollOne())];
     const cm = comboMult(s.combo);
     let xp = 0;
     for (const r of out) {
@@ -202,131 +192,76 @@ export class Game {
       r.xp = 1 + r.tier * 3 + (r.isNew ? 5 : 0) + (r.anomaly ? 10 : 0);
       xp += r.xp;
     }
-    out.kind = kind; out.combo = s.combo; out.levelUps = this.addXp(xp);
-    this.s.stats.gens += out.length;
-    this.s.community.pending += out.length;
+    out.luck = this.luck(); out.combo = s.combo; out.levelUps = this.addXp(xp);
+    s.stats.gens += out.length;
+    s.community.pending += out.length;
     this.afterChange();
     return out;
   }
 
-  // ---------- recyclage, évolution ----------
-  /** Recycle les exemplaires en trop (on en garde `keep`) contre des crédits et des fragments du monde. */
-  recycle(id, keep = 1) {
-    const p = this.s.pixels[id], sp = ALL[id];
-    if (!p || p.n <= keep) return { count: 0, credits: 0, frags: 0 };
-    const count = p.n - keep, R = RARITY_BY_ID[sp.rarity];
-    const credits = Math.ceil(R.value * 0.5) * count;
-    const frags = Math.round(R.frag * count * (1 + 0.2 * this.lvl('magnet')));
-    const world = WORLD_BY_ID[sp.world] ? sp.world : this.s.world;
-    p.n = keep;
-    this.s.credits += credits; this.s.frags[world] += frags; this.s.stats.recycled += count;
-    return { count, credits, frags, world };
+  // ---------- collection ----------
+  item(u) { return this.s.inv.find((x) => x.u === u); }
+  recycleValue(x) { return Math.ceil(RARITY_BY_ID[RARITIES[parseId(x.id).tier].id].value * (x.a ? 5 : 1) * 0.5 * (1 + 0.2 * this.lvl('magnet'))); }
+  /** Recycle des pixels (par leur numéro) contre des crédits. Les favoris sont protégés. */
+  recycle(uids) {
+    const set = new Set(uids), s = this.s;
+    let count = 0, credits = 0;
+    s.inv = s.inv.filter((x) => {
+      if (!set.has(x.u) || x.f) return true;
+      count++; credits += this.recycleValue(x);
+      return false;
+    });
+    s.credits += credits; s.stats.recycled += count;
+    return { count, credits };
   }
-
-  /** Recycle tous les doublons, en gardant `keep` exemplaires de chaque pixel (et ceux en vitrine). */
-  recycleAll(keep = 1, maxTier = 3) {
-    const tot = { count: 0, credits: 0, frags: 0 };
-    for (const id of Object.keys(this.s.pixels)) {
-      const sp = ALL[id];
-      if (sp.fusion || tierOf(sp.rarity) > maxTier) continue;
-      const r = this.recycle(id, keep);
-      tot.count += r.count; tot.credits += r.credits; tot.frags += r.frags;
-    }
-    this.afterChange();
-    return tot;
+  /** Recycle tous les pixels non favoris jusqu'à une rareté donnée (incluse). */
+  recycleUpTo(maxTier) {
+    return this.recycle(this.s.inv.filter((x) => !x.f && !x.a && parseId(x.id).tier <= maxTier).map((x) => x.u));
   }
-
-  evolveCost(id) {
-    const p = this.s.pixels[id], sp = ALL[id];
-    if (!p || !WORLD_BY_ID[sp.world] || p.stage >= 4) return null;
-    return STAGES[p.stage];
-  }
-  /** Peut évoluer : assez d'exemplaires (on en garde un), de fragments, et d'effets différents pour le stade 4. */
-  canEvolve(id) {
-    const c = this.evolveCost(id), p = this.s.pixels[id];
-    if (!c) return false;
-    const effects = Object.keys(p.effects).filter((e) => e !== 'none').length;
-    return p.n > c.copies && this.s.frags[ALL[id].world] >= c.frags && (!c.effects || effects >= c.effects);
-  }
-  evolve(id) {
-    if (!this.canEvolve(id)) return false;
-    const c = this.evolveCost(id), p = this.s.pixels[id];
-    p.n -= c.copies; this.s.frags[ALL[id].world] -= c.frags; p.stage = c.stage;
-    this.s.stats.evolutions++;
-    this.emit('evolve', { id, stage: p.stage });
-    this.afterChange();
-    return true;
-  }
+  toggleFav(u) { const x = this.item(u); if (x) x.f = !x.f; return x?.f; }
 
   // ---------- fusion ----------
-  /** Un ingrédient : { kind: 'pixel', id } ou { kind: 'anomaly', id }. */
-  static fits(need, ing) {
-    if (need.anomaly) return ing.kind === 'anomaly' && ing.id === need.anomaly;
-    if (ing.kind !== 'pixel') return false;
-    const sp = ALL[ing.id];
-    if (need.fusion) return ing.id === need.fusion;
-    if (need.species) return ing.id === need.species;
-    if (need.group) return sp.group === need.group;
-    if (need.tag) return sp.tag === need.tag;
-    if (need.rarity) return tierOf(sp.rarity) >= tierOf(need.rarity);
-    return false;
+  /** Rareté du résultat : 4 de la même rareté → la suivante ; sinon la meilleure des 4. */
+  static fuseTier(tiers) { return tiers.every((t) => t === tiers[0]) ? Math.min(MAX_TIER, tiers[0] + 1) : Math.max(...tiers); }
+  /** 4 pixels (hors favoris) : toujours un résultat. */
+  canFuse(uids) {
+    if (uids.length !== FUSE_COUNT || new Set(uids).size !== FUSE_COUNT) return false;
+    return uids.every((u) => { const x = this.item(u); return x && !x.f; });
   }
-  /** Recette correspondant exactement aux ingrédients (dans n'importe quel ordre). */
-  static match(ings) {
-    const assign = (needs, left) => {
-      if (!needs.length) return left.length === 0;
-      const [n, ...rest] = needs;
-      return left.some((ing, i) => Game.fits(n, ing) && assign(rest, left.filter((_, k) => k !== i)));
-    };
-    // si plusieurs recettes conviennent, la plus rare l'emporte
-    return RECIPES.filter((r) => r.needs.length === ings.length && assign(r.needs, ings)).sort((a, b) => tierOf(b.rarity) - tierOf(a.rarity))[0] || null;
-  }
-  /** Ces ingrédients peuvent-ils encore mener à une recette (en en ajoutant d'autres) ? */
-  static compatible(ings) {
-    const assign = (needs, left) => {
-      if (!left.length) return true;
-      const [ing, ...rest] = left;
-      return needs.some((n, i) => Game.fits(n, ing) && assign(needs.filter((_, k) => k !== i), rest));
-    };
-    return RECIPES.some((r) => r.needs.length >= ings.length && assign(r.needs, ings));
-  }
-  /** Nombre de recettes encore possibles avec ces ingrédients. */
-  static possible(ings) {
-    const assign = (needs, left) => !left.length || needs.some((n, i) => Game.fits(n, left[0]) && assign(needs.filter((_, k) => k !== i), left.slice(1)));
-    return RECIPES.filter((r) => r.needs.length >= ings.length && assign(r.needs, ings));
-  }
-  /** Peut-on utiliser ces ingrédients (assez d'exemplaires) ? */
-  hasIngredients(ings) {
-    const need = {};
-    for (const x of ings) { const k = `${x.kind}:${x.id}`; need[k] = (need[k] || 0) + 1; }
-    return Object.entries(need).every(([k, n]) => {
-      const [kind, id] = k.split(':');
-      return kind === 'pixel' ? (this.s.pixels[id]?.n || 0) >= n : (this.s.anomalies[id]?.n || 0) >= n;
-    });
-  }
-  fuse(ings) {
-    if (!ings.length || !this.hasIngredients(ings)) return { ok: false, reason: 'missing' };
-    const r = Game.match(ings);
-    if (!r) return { ok: false, reason: 'nomatch' };
-    for (const x of ings) { if (x.kind === 'pixel') this.s.pixels[x.id].n--; else this.s.anomalies[x.id].n--; }
-    const isNewRecipe = !this.s.recipes.includes(r.id);
-    if (isNewRecipe) this.s.recipes.push(r.id);
-    const res = this.add({ id: r.id, effect: 'aura', anomaly: '' });
+  fuse(uids) {
+    if (!this.canFuse(uids)) return { ok: false };
+    const items = uids.map((u) => this.item(u)), pxs = items.map((x) => genesOf(x.id));
+    const sx = pxs.reduce((a, p) => a + Math.cos((p.hue * Math.PI) / 180), 0), sy = pxs.reduce((a, p) => a + Math.sin((p.hue * Math.PI) / 180), 0);
+    const hue = Math.round(((Math.atan2(sy, sx) * 180) / Math.PI + 360) % 360);
+    const seed = hashStr(pxs.map((p) => p.seed).sort().join(':') + ':' + this.s.uid);
+    const effect = items.map((x) => x.e).sort((a, b) => EFFECTS.findIndex((e) => e.id === b) - EFFECTS.findIndex((e) => e.id === a))[0];
+    const anomaly = items.find((x) => x.a && this.rng() < 0.5)?.a || '';
+    const tier = Game.fuseTier(pxs.map((p) => p.tier)), upgrade = tier > Math.max(...pxs.map((p) => p.tier));
+    const set = new Set(uids);
+    this.s.inv = this.s.inv.filter((x) => !set.has(x.u));
+    const id = tier >= LEGEND_MIN_TIER ? legendId(legendsOfTier(tier)[seed % legendsOfTier(tier).length]) : pixelId(tier, seed, hue);
+    const r = this.add({ id, effect, anomaly }, { fusion: true });
+    r.upgrade = upgrade;
     this.s.stats.fusions++;
     const f = this.s.daily.fusion;
-    if (f && !f.done && f.recipe === r.id) { f.done = true; this.s.credits += FUSION_CHALLENGE_REWARD.credits; this.emit('fusionChallenge', { recipe: r.id }); }
+    if (f && !f.done) { f.done = true; this.s.credits += FUSION_CHALLENGE_REWARD.credits; this.emit('fusionChallenge', {}); }
+    this.addXp(5 + r.tier * 4);
     this.afterChange();
-    return { ok: true, recipe: r, isNewRecipe, result: res };
+    return { ok: true, result: r, parents: items };
   }
-
-  // ---------- mondes ----------
-  uniqueIn(world) { return SPECIES.filter((s) => s.world === world && this.s.pixels[s.id]?.total).length; }
-  worldPct(world) { return Math.floor((this.uniqueIn(world) / WORLD_SIZE[world]) * 100); }
-  canUnlock(w) {
-    if (!w.unlock) return true;
-    return this.uniqueIn(w.unlock.world) >= w.unlock.count && (!w.unlock.recipes || this.s.recipes.length >= w.unlock.recipes);
+  /** Fusions proposées : pour chaque rareté où l'on a 4 pixels hors favoris, les 4 plus anciens (rareté la plus haute d'abord). */
+  suggestions() {
+    const by = new Map();
+    for (const x of this.s.inv) { if (x.f) continue; const t = parseId(x.id).tier; if (!by.has(t)) by.set(t, []); by.get(t).push(x); }
+    return [...by.entries()].filter(([, l]) => l.length >= FUSE_COUNT).sort((a, b) => b[0] - a[0])
+      .map(([t, l]) => ({ tier: t, to: Game.fuseTier([t, t, t, t]), count: Math.floor(l.length / FUSE_COUNT), uids: l.sort((a, b) => a.u - b.u).slice(0, FUSE_COUNT).map((x) => x.u) }));
   }
-  setWorld(id) { if (this.s.worlds.includes(id)) { this.s.world = id; return true; } return false; }
+  /** Nombre de pixels disponibles (hors favoris) par rareté. */
+  byTier() {
+    const n = Array(RARITIES.length).fill(0);
+    for (const x of this.s.inv) if (!x.f) n[parseId(x.id).tier]++;
+    return n;
+  }
 
   // ---------- atelier ----------
   buy(id) {
@@ -342,56 +277,30 @@ export class Game {
   // ---------- défis du jour ----------
   ensureDaily() {
     const d = this.now(), day = dayKey(d);
-    if (this.s.daily.day === day) return this.s.daily;
-    const h = hash(day);
-    const simple = RECIPES.filter((r) => r.needs.every((n) => n.group || n.tag));
-    this.s.daily = {
-      day,
-      dailyId: DAILY_PIXELS[(d.getDay() + 6) % 7].id,
-      hunt: { group: HUNT_GROUPS[h % HUNT_GROUPS.length].id, n: 0, done: false },
-      fusion: { recipe: simple[(h >>> 3) % simple.length].id, done: false },
-    };
+    if (this.s.daily.day === day && this.s.daily.dailyId) return this.s.daily;
+    const h = hashStr(day);
+    this.s.daily = { day, dailyId: dailyPixelId(day), hunt: { group: HUNT_GROUPS[h % HUNT_GROUPS.length].id, n: 0, done: false }, fusion: { done: false } };
     return this.s.daily;
   }
 
-  // ---------- compteurs, badges, mondes ----------
   counts() {
-    const s = this.s;
-    const unique = SPECIES.filter((x) => s.pixels[x.id]?.total).length;
-    return {
-      unique,
-      total: Object.keys(s.pixels).filter((id) => s.pixels[id].total).length,
-      anomalyTypes: Object.values(s.anomalies).filter((a) => a.total).length,
-      recipes: s.recipes.length,
-      evolved: Object.values(s.pixels).reduce((a, p) => a + (p.stage - 1), 0),
-      stage4: Object.values(s.pixels).filter((p) => p.stage >= 4).length,
-      fullWorlds: WORLDS.filter((w) => this.uniqueIn(w.id) >= WORLD_SIZE[w.id]).length,
-      daily: s.dailyFound.length,
-    };
+    return { anomalyTypes: Object.values(this.s.anomalies).filter((a) => a.total).length, daily: this.s.dailyFound.length, inv: this.s.inv.length, legends: this.s.legends.length };
   }
-
   afterChange() {
-    const s = this.s;
-    for (const w of WORLDS) {
-      if (!s.worlds.includes(w.id) && this.canUnlock(w)) { s.worlds.push(w.id); this.emit('world', { id: w.id }); }
-      const pct = this.worldPct(w.id), got = s.milestones[w.id] || [];
-      for (const m of WORLD_MILESTONES) {
-        if (pct >= m.pct && !got.includes(m.pct)) { got.push(m.pct); s.credits += m.credits; this.emit('milestone', { world: w.id, ...m }); }
-      }
-      if (got.length) s.milestones[w.id] = got;
-    }
-    const view = { ...s, counts: this.counts() };
+    const s = this.s, view = { ...s, counts: this.counts() };
     for (const b of BADGES) if (!s.badges.includes(b.id) && b.test(view)) { s.badges.push(b.id); this.emit('badge', { id: b.id }); }
   }
 
-  /** Résumé public (profil et classements). */
+  /** Résumé public (profil et classements). collection = pixels Rare ou mieux trouvés, evolved = fusions, recipes = anomalies trouvées. */
   summary() {
-    const s = this.s, c = this.counts();
+    const s = this.s;
     return {
       name: s.name, gens: s.stats.gens, best: s.stats.best, bestId: s.stats.bestId,
-      collection: c.total, unique: c.unique, evolved: c.evolved, recipes: c.recipes, anomalies: c.anomalyTypes,
-      worlds: s.worlds.length, badges: s.badges.length, playtime: Math.floor(s.stats.playtime),
-      showcase: s.showcase.map((x) => x && { s: x.s, e: x.e || 'none', a: x.a || '', st: s.pixels[x.s]?.stage || 1 }),
+      collection: s.found.slice(2).reduce((a, b) => a + b, 0), unique: s.inv.length, evolved: s.stats.fusions,
+      recipes: Object.values(s.anomalies).reduce((a, x) => a + x.total, 0), anomalies: this.counts().anomalyTypes,
+      worlds: Math.min(5, s.level), level: s.level, badges: s.badges.length, playtime: Math.floor(s.stats.playtime),
+      showcase: s.showcase.map((x) => x && { s: x.s, e: x.e || 'none', a: x.a || '', st: 1 }),
     };
   }
 }
+export { genes, genesOf, parseId, pixelId, legendId, LEGENDS };

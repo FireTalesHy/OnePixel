@@ -1,10 +1,10 @@
 // Site de présentation de ONE PIXEL : réutilise le moteur et le rendu du jeu (dossier play/).
-import { RARITIES, RARITY_BY_ID, tierOf, gradAt } from '../play/src/data/rarities.js';
-import { WORLDS, WORLD_BY_ID } from '../play/src/data/worlds.js';
-import { SPECIES, speciesOf } from '../play/src/data/species.js';
+import { RARITIES, RARITY_BY_ID, bigNum } from '../play/src/data/rarities.js';
 import { ANOMALIES } from '../play/src/data/extras.js';
-import { Game, defaultSave, ALL, WORLD_SIZE } from '../play/src/core/game.js';
-import { pixelCanvas, startPixelLoop, drawMosaic, drawPixel } from '../play/src/render/pixelArt.js';
+import { PICKAXES, multLabel } from '../play/src/data/meta.js';
+import { Game, defaultSave, LEGENDS, legendId } from '../play/src/core/game.js';
+import { genesOf, pixelId, randomSeed } from '../play/src/core/procgen.js';
+import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from '../play/src/render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from '../play/src/render/fx.js';
 import * as online from '../play/src/online.js';
 
@@ -12,9 +12,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
+const fmt = (n) => bigNum(n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const it = (id, extra = {}) => ({ sp: ALL[id], effect: 'none', anomaly: '', stage: 1, ...extra });
+const it = (id, extra = {}) => ({ id, effect: 'none', anomaly: '', ...extra });
+const rnd = (tier) => pixelId(tier, randomSeed());
+const exampleOf = (tier) => (tier >= 8 ? legendId(LEGENDS.find((l) => l.tier === tier)) : pixelId(tier, 1234567 + tier * 99991));
 const pill = (rid) => `<span data-r="${rid}"><span class="rar">${RARITY_BY_ID[rid].name}</span></span>`;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -83,7 +85,7 @@ function tilt(root = document) {
 // DÉMO : un vrai générateur, en mémoire, avec chance ×5
 // =====================================================================
 const demo = new Game(defaultSave());
-demo.bonus = 5;
+demo.s.pick = 4; // Pioche en or, chance ×5
 (() => {
   const stage = $('#demo-stage'), strip = $('#demo-strip'), res = $('#demo-result'), btn = $('#demo-gen'), log = $('#demo-log');
   const ctx = strip.getContext('2d');
@@ -93,7 +95,7 @@ demo.bonus = 5;
     if (!cache.has(k)) { const c = document.createElement('canvas'); c.width = c.height = s * 2; drawPixel(c.getContext('2d'), s, s, s * 2, it(id), 0.6, { still: true }); cache.set(k, c); }
     return cache.get(k);
   };
-  const filler = () => { const w = [40, 26, 15, 9, 5, 3, 1.2, 0.8]; let r = Math.random() * 100, t = 0; while ((r -= w[t]) > 0 && t < 7) t++; return pick(speciesOf('city', RARITIES[t].id)).id; };
+  const filler = () => { const w = [40, 26, 15, 9, 5, 3, 1.2, 0.8, 0.5, 0.3, 0.2, 0.1]; let r = Math.random() * 101, t = 0; while ((r -= w[t]) > 0 && t < 11) t++; return t >= 8 ? legendId(pick(LEGENDS.filter((l) => l.tier === t))) : rnd(t); };
   let busy = false;
   const go = () => {
     if (busy) return;
@@ -102,7 +104,7 @@ demo.bonus = 5;
     const r = demo.add(demo.rollOne());
     const T = 92, STEP = T + 12, LAND = 26;
     const list = Array.from({ length: LAND + 6 }, filler); list[LAND] = r.id;
-    if (Math.random() < 0.5) list[LAND + 1] = pick(speciesOf('city', RARITIES[Math.min(7, r.tier + 3)].id)).id;
+    if (Math.random() < 0.5) list[LAND + 1] = rnd(Math.min(7, r.tier + 3));
     stage.classList.add('spinning');
     const dpr = Math.min(2, devicePixelRatio || 1), W = strip.clientWidth, H = 130;
     strip.width = W * dpr; strip.height = H * dpr;
@@ -116,7 +118,7 @@ demo.bonus = 5;
         const x = W / 2 - T / 2 - pos + j * STEP;
         ctx.globalAlpha = j === idx ? 1 : 0.5;
         ctx.drawImage(tile(list[j], T), x, 10, T, T);
-        ctx.fillStyle = RARITY_BY_ID[ALL[list[j]].rarity].color; ctx.fillRect(x + 8, T + 16, T - 16, 4);
+        ctx.fillStyle = RARITY_BY_ID[genesOf(list[j]).rarity].color; ctx.fillRect(x + 8, T + 16, T - 16, 4);
       }
       if (idx !== last) { last = idx; tick(); }
       if (k < 1) return requestAnimationFrame(frame);
@@ -127,10 +129,11 @@ demo.bonus = 5;
     requestAnimationFrame(frame);
   };
   const show = (r) => {
-    const sp = ALL[r.id];
+    const sp = genesOf(r.id);
     res.innerHTML = '';
     res.append(pixelCanvas(it(r.id, { effect: r.effect, anomaly: r.anomaly }), 150, { animate: true }));
-    res.append(h(`<div class="nm">${esc(sp.name)}</div>`), h(pill(sp.rarity)));
+    res.prepend(h(`<div class="rtitle" data-r="${sp.rarity}"><span class="rtxt">${RARITY_BY_ID[sp.rarity].name.toUpperCase()}</span></div>`));
+    res.append(h(`<div class="nm">${esc(sp.name)}</div>`));
     if (r.anomaly) res.append(h('<div class="small" style="color:#ff8ae2">⚠ Anomalie</div>'));
     const c = pixelCanvas(it(r.id), 30); c.title = sp.name;
     log.prepend(c); while (log.children.length > 16) log.lastChild.remove();
@@ -163,97 +166,83 @@ let lastTick = 0;
 function tick() { const n = performance.now(); if (n - lastTick > 45) { lastTick = n; beep(1200, 0.025, 0, 'square', 0.015); } }
 function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s, i) => beep(440 * 2 ** ((s + tier * 2) / 12), 0.2, i * 0.08)); }
 
-// ---------- bande de pixels ----------
+// ---------- bande de pixels : générés à l'instant, donc jamais les mêmes ----------
 (() => {
-  const pool = SPECIES.filter((_, i) => i % 3 === 0);
-  for (const [id, n] of [['mq1', 26], ['mq2', 26]]) {
-    const row = $(`#${id}`), chosen = Array.from({ length: n }, () => pick(pool));
-    for (const sp of [...chosen, ...chosen]) { const c = pixelCanvas(it(sp.id), 70); c.title = `${sp.name} · ${RARITY_BY_ID[sp.rarity].name}`; row.append(c); }
+  const w = [30, 24, 18, 12, 8, 5, 3];
+  const t = () => { let r = Math.random() * 100, i = 0; while ((r -= w[i]) > 0 && i < 6) i++; return i; };
+  for (const id of ['mq1', 'mq2']) {
+    const row = $(`#${id}`), chosen = Array.from({ length: 26 }, () => rnd(t()));
+    for (const pid of [...chosen, ...chosen]) { const g = genesOf(pid); const c = pixelCanvas(it(pid), 70); c.title = `${g.name} · ${RARITY_BY_ID[g.rarity].name}`; row.append(c); }
   }
 })();
 
 // ---------- étapes ----------
 (() => {
-  const rare = (r, extra = true) => SPECIES.find((s) => s.rarity === r && s.extra === extra);
   const arts = {
-    gen: [pixelCanvas(it(rare('legendary').id, { effect: 'particles' }), 110, { animate: true })],
-    col: [rare('rare'), rare('epic', false), rare('uncommon')].map((s) => pixelCanvas(it(s.id), 64, { animate: true })),
-    fuse: [pixelCanvas(it('fusion-magma', { effect: 'aura' }), 110, { animate: true })],
-    evo: [pixelCanvas(it(rare('mythic').id, { stage: 4 }), 110, { animate: true })],
+    gen: [pixelCanvas(it(pixelId(4, 777), { effect: 'particles' }), 110, { animate: true })],
+    col: [pickaxeCanvas(5, 70, { animate: true }), pickaxeCanvas(11, 70, { animate: true })],
+    fuse: [pixelCanvas(it(pixelId(3, 4242), { effect: 'aura' }), 110, { animate: true })],
+    evo: [pixelCanvas(it(legendId(LEGENDS[15])), 110, { animate: true })],
   };
   $$('[data-px]').forEach((el) => el.append(...arts[el.dataset.px]));
 })();
 
-// ---------- raretés ----------
+// ---------- raretés : les plus rares en premier, et en plus grand ----------
 (() => {
   const box = $('#rarities');
-  const texts = ['La base de ta collection.', 'Déjà un petit frisson.', 'Halo bleu et étoiles.', 'Éclairs et écran qui tremble.', 'Pluie de pièces d\'or.', 'Rayons arc-en-ciel.', 'Lumière blanche et plumes.', 'Saut hyperspatial.'];
-  RARITIES.forEach((r, i) => {
-    const sp = SPECIES.filter((s) => s.rarity === r.id)[i % 3] || SPECIES.find((s) => s.rarity === r.id);
-    const c = h(`<article class="rcard reveal tilt ${i >= 4 ? 'anim' : ''}" data-r="${r.id}" style="transition-delay:${i * 60}ms">
-      <div class="px"></div>${pill(r.id).replace('<span data-r', '<span data-x')}<div class="odds">${i === 0 ? '1 sur 2' : `1 sur ${fmt(r.odds)}`}</div>
-      <div class="sub2">${texts[i]}</div><div class="eg">ex. ${esc(sp.name)}</div></article>`);
-    c.querySelector('.px').append(pixelCanvas(it(sp.id, { effect: i >= 3 ? 'glow' : 'none' }), 110, { animate: true }));
+  const texts = ['La base de ta collection.', 'Déjà un petit frisson.', 'Halo bleu et étoiles.', 'Éclairs et écran qui tremble.', 'Pluie de pièces d\'or.', 'Rayons arc-en-ciel.', 'Lumière blanche et plumes.', 'Saut hyperspatial.',
+    '20 légendes des nuages.', '12 légendes, des étoiles.', '7 légendes nées des galaxies.', '5 légendes hors du temps.', '3 légendes des origines.', '2 légendes sans fin.', 'Un seul pixel. LE pixel.'];
+  [...RARITIES].map((r, i) => [r, i]).reverse().forEach(([r, i], k) => {
+    const id = exampleOf(i), g = genesOf(id), size = i >= 12 ? 150 : i >= 8 ? 120 : i >= 4 ? 100 : 84;
+    const c = h(`<article class="rcard reveal tilt ${i >= 4 ? 'anim' : ''} ${i >= 12 ? 'xl' : i >= 8 ? 'lg' : ''}" data-r="${r.id}" style="transition-delay:${k * 40}ms">
+      <div class="px"></div><div class="rtitle"><span class="rtxt">${r.name.toUpperCase()}</span></div><div class="odds">${i === 0 ? '1 sur 2' : `1 sur ${fmt(r.odds)}`}</div>
+      <div class="sub2">${texts[i]}</div><div class="eg">ex. ${esc(g.name)}</div></article>`);
+    c.querySelector('.px').append(pixelCanvas(it(id, { effect: i >= 3 ? 'glow' : 'none' }), size, { animate: true }));
     box.append(c);
   });
 })();
 
-// ---------- mondes ----------
+// ---------- pioches ----------
 (() => {
-  const tabs = $('#world-tabs'), body = $('#world-body');
-  let raf = 0;
-  const show = (w) => {
-    $$('button', tabs).forEach((b) => b.classList.toggle('on', b.dataset.w === w.id));
-    const list = SPECIES.filter((s) => s.world === w.id);
-    const best = ['transcendent', 'divine', 'mythic', 'legendary', 'epic', 'rare'].map((r) => list.find((s) => s.rarity === r)).filter(Boolean);
-    const u = w.unlock;
-    body.style.setProperty('--wa', w.accent);
-    body.innerHTML = `<canvas class="wmosaic" width="420" height="300"></canvas>
-      <div class="winfo"><h3>${w.icon} ${esc(w.name)}</h3><p class="wdesc">${esc(w.desc)} ${WORLD_SIZE[w.id]} pixels à découvrir.</p>
-      <div class="wtypes">${[...w.types, ...w.extraTypes].map((t) => `<span>${esc(t.name)}</span>`).join('')}</div>
-      <div class="wsamples"></div>
-      <p class="wunlock">${u ? `🔒 S'ouvre avec 20 pixels de ${esc(WORLD_BY_ID[u.world].name)}${u.recipes ? ` et ${u.recipes} recettes de fusion` : ''}.` : '🔓 Ouvert dès le départ.'}</p></div>`;
-    body.parentElement.style.setProperty('--wa', w.accent);
-    best.forEach((s) => { const c = pixelCanvas(it(s.id), 62, { animate: true }); c.title = `${s.name} · ${RARITY_BY_ID[s.rarity].name}`; body.querySelector('.wsamples').append(c); });
-    const ctx = body.querySelector('canvas').getContext('2d');
-    const order = list.map((s) => s.id).sort(() => Math.random() - 0.5), t0 = performance.now();
-    cancelAnimationFrame(raf);
-    const loop = (now) => {
-      const k = ((now - t0) / 6000) % 1.25, found = new Set(order.slice(0, Math.floor(Math.min(1, k) * order.length)));
-      drawMosaic(ctx, 420, 300, w, list, (id) => found.has(id), reduced ? 0 : now / 1000);
-      if (body.isConnected) raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-  };
-  WORLDS.forEach((w, i) => {
-    const b = h(`<button role="tab" data-w="${w.id}" style="--wa:${w.accent}">${w.icon} ${esc(w.name)}</button>`);
-    b.onclick = () => show(w);
-    tabs.append(b);
-    if (!i) show(w);
+  const box = $('#picks');
+  [0, 4, 9, 14, 19, 24, 29].forEach((i) => {
+    const P = PICKAXES[i];
+    const c = h(`<div class="pk glass tilt" style="--pc:${P.col[0]}"><div class="pk-art"></div><b>${esc(P.name)}</b><span class="pk-mult">chance ${multLabel(P.mult)}</span><span class="small muted">${i ? `${fmt(P.cost)} ◆` : 'de départ'}</span></div>`);
+    c.querySelector('.pk-art').append(pickaxeCanvas(i, 84, { animate: true }));
+    box.append(c);
   });
 })();
 
-// ---------- fusion ----------
+// ---------- les 50 légendes ----------
+(() => {
+  const box = $('#legends');
+  LEGENDS.forEach((l, i) => {
+    const rid = RARITIES[l.tier].id, shown = i < 3 || l.tier <= 9 && i % 4 === 0;
+    const c = h(`<div class="lg-card ${shown ? '' : 'hidden'}" data-r="${rid}"><div class="lg-px"></div><span class="lg-n">${shown ? esc(l.name) : '???'}</span><span class="rar">${RARITY_BY_ID[rid].name}</span></div>`);
+    c.querySelector('.lg-px').append(pixelCanvas(it(legendId(l)), l.tier >= 12 ? 96 : l.tier >= 10 ? 76 : 60, { animate: shown }));
+    box.append(c);
+  });
+})();
+
+// ---------- fusion : 4 → 1 ----------
 (() => {
   const box = $('#recipes');
-  const red = SPECIES.filter((s) => s.group === 'rouge').slice(0, 3);
-  const elec = SPECIES.filter((s) => s.tag === 'electrique').slice(0, 2);
   const rows = [
-    { ings: red.map((s) => [it(s.id), s.name]), res: 'fusion-magma' },
-    { ings: [[it('fusion-magma'), 'Pixel de Magma'], [it('fusion-glace'), 'Pixel de Glace']], res: 'fusion-vapeur' },
-    { ings: [[it(elec[0].id), elec[0].name], [it(elec[1].id), elec[1].name], [it(elec[0].id, { anomaly: 'chroma' }), 'Anomalie chromatique']], res: 'fusion-tesla' },
+    { ings: [2, 2, 2, 2].map((t, k) => pixelId(t, 9000 + k, 200)), res: pixelId(3, 31337, 200), note: '4 Rares → 1 Épique' },
+    { ings: [6, 6, 6, 6].map((t, k) => pixelId(t, 5000 + k, 40)), res: pixelId(7, 4242, 40), note: '4 Divins → 1 Transcendant' },
+    { ings: [0, 1, 4, 0].map((t, k) => pixelId(t, 700 + k)), res: pixelId(4, 2024), note: 'Un mélange → la meilleure rareté des 4' },
   ];
   rows.forEach((r, i) => {
     const row = h(`<div class="recipe glass reveal" style="transition-delay:${i * 90}ms"></div>`);
-    r.ings.forEach(([item, name], k) => {
+    r.ings.forEach((id, k) => {
       if (k) row.append(h('<span class="op">+</span>'));
-      const d = h(`<div class="ing"><span>${esc(name)}</span></div>`);
-      d.prepend(pixelCanvas(item, 72, { animate: !!item.anomaly }));
+      const g = genesOf(id), d = h(`<div class="ing" data-r="${g.rarity}"><span class="rar">${RARITY_BY_ID[g.rarity].name}</span></div>`);
+      d.prepend(pixelCanvas(it(id), 64));
       row.append(d);
     });
     row.append(h('<span class="op">=</span>'));
-    const sp = ALL[r.res];
-    const res = h(`<div class="res" data-r="${sp.rarity}"><span>${esc(sp.name)}</span>${pill(sp.rarity)}</div>`);
+    const g = genesOf(r.res);
+    const res = h(`<div class="res" data-r="${g.rarity}"><span>${esc(r.note)}</span><span class="rar">${RARITY_BY_ID[g.rarity].name}</span></div>`);
     res.prepend(pixelCanvas(it(r.res, { effect: 'aura' }), 100, { animate: true }));
     row.append(res);
     box.append(row);
@@ -263,10 +252,10 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
 // ---------- anomalies ----------
 (() => {
   const box = $('#anoms');
-  const base = SPECIES.filter((s) => s.extra && s.rarity === 'rare');
+  const base = Array.from({ length: 8 }, (_, i) => pixelId(2, 4000 + i * 17));
   ANOMALIES.forEach((a, i) => {
     const c = h(`<article class="anom glass reveal tilt" style="transition-delay:${i * 50}ms"><div class="px"></div><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p></article>`);
-    c.querySelector('.px').append(pixelCanvas(it(base[i * 3 % base.length].id, { anomaly: a.id }), 96, { animate: true }));
+    c.querySelector('.px').append(pixelCanvas(it(base[i], { anomaly: a.id }), 96, { animate: true }));
     box.append(c);
   });
 })();
@@ -288,10 +277,10 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
       if (!data.top?.length) { list.innerHTML = '<li class="empty muted">Personne encore… le premier nom ici peut être le tien !</li>'; return; }
       list.innerHTML = '';
       data.top.slice(0, 10).forEach((e, i) => {
-        const sp = e.bestId && ALL[e.bestId];
+        const sp = e.bestId && genesOf(e.bestId);
         const val = b.id === 'rarest' ? (sp ? `${esc(sp.name)} ${pill(sp.rarity)}` : '—') : esc(b.unit(e));
         const li = h(`<li style="animation-delay:${i * 50}ms"><b>${esc(e.name)}</b><span class="val">${val}</span></li>`);
-        if (sp) li.querySelector('b').before(pixelCanvas(it(sp.id), 34));
+        if (sp) li.querySelector('b').before(pixelCanvas(it(e.bestId), 34));
         list.append(li);
       });
     } catch {
@@ -304,14 +293,10 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
     tabs.append(btn);
     if (!i) load(b);
   });
-  online.community().then((c) => {
-    $('#comm-bar').style.width = `${Math.min(100, (c.total / c.goal) * 100)}%`;
-    $('#comm-txt').textContent = `Cette semaine : ${fmt(c.total)} / ${fmt(c.goal)} générations${c.total >= c.goal ? ' · objectif atteint !' : ''}`;
-  }).catch(() => { $('#comm-txt').textContent = 'Le compteur de la semaine s\'affiche dans le jeu.'; });
 })();
 
 // ---------- appel final ----------
-$('#final-px').append(pixelCanvas(it(SPECIES.find((s) => s.rarity === 'transcendent' && s.extra).id, { effect: 'orbit', stage: 4 }), 160, { animate: true }));
+$('#final-px').append(pixelCanvas(it(legendId(LEGENDS[0]), { effect: 'orbit' }), 170, { animate: true }));
 
 watchReveal();
 tilt();
