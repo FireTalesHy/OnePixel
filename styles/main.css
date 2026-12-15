@@ -107,7 +107,7 @@ p { margin: 4px 0; }
 /* ---------- mondes ---------- */
 .worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .world { position: relative; overflow: hidden; }
-.world canvas.mosaic { width: 100%; aspect-ratio: 10 / 6; border-radius: 10px; image-rendering: pixelated; display: block; margin: 10px 0; }
+.world canvas.mosaic { width: 100%; aspect-ratio: 7 / 5; border-radius: 10px; image-rendering: pixelated; display: block; margin: 10px 0; }
 .world.locked canvas.mosaic { filter: grayscale(1) brightness(.4); }
 .world .lock { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: #07060fb0; padding: 20px; }
 .milestones { display: flex; gap: 6px; margin-top: 8px; }
@@ -170,10 +170,23 @@ p { margin: 4px 0; }
 #reveal[hidden] { display: none; }
 @keyframes dim { from { background-color: #000; opacity: 0; } }
 #reveal .box { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
-#reveal .rname { font: 800 30px var(--mono); letter-spacing: .3em; color: var(--rc); text-shadow: 0 0 20px var(--rc); animation: pop .5s .2s backwards; }
+#reveal .rname { font: 800 34px var(--mono); letter-spacing: .3em; color: var(--rc); text-shadow: 0 0 20px var(--rc), 0 0 40px var(--rc); min-height: 1.3em; }
+#reveal .rname span { display: inline-block; animation: letter .5s cubic-bezier(.2, 1.8, .4, 1) backwards; }
+@keyframes letter { from { transform: translateY(-40px) scale(2.2); opacity: 0; filter: blur(6px); } }
+#reveal .rname.ladder { transition: color .2s; }
+#reveal .rname.bump { animation: bump .35s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes bump { from { transform: scale(1.6); filter: brightness(2); } }
+#reveal .orb { width: 240px; height: 240px; }
+#reveal .px-holder { animation: land .7s cubic-bezier(.15, 1.6, .35, 1); filter: drop-shadow(0 0 30px var(--rc)); }
+@keyframes land { from { transform: scale(0) rotate(-200deg); filter: brightness(4); } }
+#reveal .newtag { color: #ffe14a; text-shadow: 0 0 10px #ffe14a; }
+#reveal .hint { margin-top: 10px; opacity: .7; }
+#reveal canvas.mix { width: min(420px, 80vw); height: min(420px, 80vw); }
+#reveal .fz-label { min-height: 2.6em; text-align: center; }
 #reveal .pname { font-size: 22px; font-weight: 700; animation: pop .5s .4s backwards; }
 #reveal .odds-l { color: var(--muted); font-family: var(--mono); animation: pop .5s .55s backwards; }
 #reveal canvas.burst { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#reveal .box { position: relative; z-index: 1; }
 .shake { animation: shake .5s; }
 @keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(6px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 4px); } }
 
@@ -192,3 +205,25 @@ p { margin: 4px 0; }
   .toast { max-width: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
+
+/* ---------- roulette et effets du générateur ---------- */
+.stage-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.stage > * { position: relative; }
+.stage > .stage-fx { position: absolute; }
+.stage > .world-line { position: absolute; }
+.stage { transition: none; }
+.spinner { position: relative; border-radius: 14px; background: linear-gradient(90deg, #07060f, #14112a 30%, #14112a 70%, #07060f); border: 1px solid var(--line); overflow: hidden; cursor: pointer; }
+.spinner canvas { display: block; width: 100%; }
+.spinner::before, .spinner::after { content: ''; position: absolute; top: 0; bottom: 0; width: 22%; z-index: 1; pointer-events: none; }
+.spinner::before { left: 0; background: linear-gradient(90deg, #07060f, transparent); }
+.spinner::after { right: 0; background: linear-gradient(-90deg, #07060f, transparent); }
+.spinner .mark { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: linear-gradient(#fff0, #fff, #fff0); z-index: 2; box-shadow: 0 0 12px #fff; }
+.spinner .mark::before, .spinner .mark::after { content: ''; position: absolute; left: -6px; border: 7px solid transparent; }
+.spinner .mark::before { top: 0; border-top-color: #fff; }
+.spinner .mark::after { bottom: 0; border-bottom-color: #fff; }
+.spinner.landed { border-color: var(--rc); box-shadow: 0 0 24px color-mix(in srgb, var(--rc) 60%, transparent); }
+.result { flex-direction: column; }
+.result:has(.res-card) { flex-direction: row; }
+.card.off { opacity: .28; filter: grayscale(1); cursor: not-allowed; }
+.card.off:hover { transform: none; border-color: var(--line); }
+.inv-count { grid-column: 1 / -1; margin: 0 0 4px; }

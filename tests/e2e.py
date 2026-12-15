@@ -9,10 +9,14 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 1200, 'height': 820})
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.on('console', lambda m: m.type == 'error' and 'Failed to load resource' not in m.text and errors.append(m.text))
+    def dismiss(page):
+        for _ in range(4):
+            if not page.is_visible('#reveal'): return
+            page.click('#reveal'); page.wait_for_timeout(500)
     pg.goto(URL); pg.wait_for_selector('#btn-gen')
     for i in range(25):
         pg.click('#btn-gen', force=True); pg.wait_for_timeout(1250)
-        if pg.is_visible('#reveal'): pg.click('#reveal')
+        dismiss(pg)
     pg.screenshot(path=f'{OUT}/gen.png')
     # donne de quoi tout tester : crédits, pixels, recettes
     pg.evaluate("""() => { const g = window.__onepixel.game; g.s.credits = 1e6;
@@ -33,10 +37,14 @@ with sync_playwright() as p:
     pg.click('.upg .btn.primary'); pg.wait_for_timeout(200)
     # fusion : 3 ingrédients rouges si possible
     pg.click('.tabs [data-tab=fuse]'); pg.wait_for_timeout(300)
-    for _ in range(3): pg.click('#inv .card'); pg.wait_for_timeout(100)
+    print('cartes', pg.locator('#inv .card').count(), 'compatibles', pg.locator('#inv .card:not(.off)').count())
+    for _ in range(3):
+        if pg.locator('#inv .card:not(.off)').count(): pg.locator('#inv .card:not(.off)').first.click(); pg.wait_for_timeout(150)
+    print('grisés après sélection', pg.locator('#inv .card.off').count())
     pg.screenshot(path=f'{OUT}/fuse2.png')
-    pg.click('#go'); pg.wait_for_timeout(600)
-    if pg.is_visible('#reveal'): pg.click('#reveal')
+    pg.click('#go'); pg.wait_for_timeout(3500)
+    pg.screenshot(path=f'{OUT}/fuse-anim.png')
+    dismiss(pg)
     # reveal forcée d'un transcendant
     pg.evaluate("""() => { const g = window.__onepixel.game; const sp = Object.values(g.s.pixels); }""")
     pg.click('.tabs [data-tab=gen]')
@@ -46,7 +54,7 @@ with sync_playwright() as p:
     m = b.new_page(viewport={'width': 390, 'height': 800}, is_mobile=True)
     m.on('pageerror', lambda e: errors.append('mobile: ' + str(e)))
     m.goto(URL); m.wait_for_selector('#btn-gen'); m.click('#btn-gen'); m.wait_for_timeout(1300)
-    if m.is_visible('#reveal'): m.click('#reveal')
+    dismiss(m)
     m.screenshot(path=f'{OUT}/mobile.png')
     m.click('.tabs [data-tab=col]'); m.wait_for_timeout(300); m.screenshot(path=f'{OUT}/mobile-col.png')
     b.close()

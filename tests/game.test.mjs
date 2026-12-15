@@ -9,13 +9,14 @@ const rng = (seed = 1) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79
 const weekday = () => new Date(2026, 11, 15, 12); // un mardi (pas de bonus du week-end)
 const game = (seed = 1, save = defaultSave(), now = weekday) => new Game(save, { rng: rng(seed), now });
 
-test('catalogue : 300 pixels, 60 par monde, raretés réparties', () => {
-  assert.equal(SPECIES.length, 300);
-  assert.equal(new Set(SPECIES.map((s) => s.id)).size, 300);
-  assert.equal(new Set(SPECIES.map((s) => s.name)).size, 300, 'noms uniques');
+test('catalogue : 700 pixels, 140 par monde, raretés réparties', () => {
+  assert.equal(SPECIES.length, 700);
+  assert.equal(new Set(SPECIES.map((s) => s.id)).size, 700);
+  assert.equal(new Set(SPECIES.map((s) => s.name)).size, 700, 'noms uniques');
+  assert.equal(SPECIES.filter((s) => s.rarity === 'transcendent').length, 10);
   for (const w of ['city', 'frozen', 'inferno', 'space', 'ancient']) {
     const ws = SPECIES.filter((s) => s.world === w);
-    assert.equal(ws.length, 60);
+    assert.equal(ws.length, 140);
     for (const r of RARITIES) assert.ok(ws.some((s) => s.rarity === r.id), `${w} a des ${r.id}`);
   }
 });
@@ -114,6 +115,26 @@ test('chaque recette est réalisable (aucune recette impossible)', () => {
   }
 });
 
+test('les 300 premiers pixels ne changent pas (sauvegardes existantes)', () => {
+  const first = SPECIES.slice(0, 300);
+  assert.ok(first.every((s) => !s.extra));
+  assert.equal(SPECIES.find((s) => s.id === 'city-neon-magenta').rarity, 'common');
+  const sig = first.map((s) => s.id + s.rarity).join('|');
+  let h = 0; for (const c of sig) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  assert.equal(h, 121846515);
+});
+
+test('fusion : ingrédients compatibles et incompatibles', () => {
+  const red = SPECIES.find((s) => s.group === 'rouge'), noir = SPECIES.find((s) => s.group === 'noir' && s.tag === 'ancien');
+  assert.ok(Game.compatible([{ kind: 'pixel', id: red.id }]));
+  assert.ok(Game.compatible([{ kind: 'pixel', id: red.id }, { kind: 'pixel', id: red.id }]));
+  const blue = SPECIES.find((s) => s.group === 'bleu' && s.tag === 'froid');
+  assert.ok(!Game.compatible([{ kind: 'pixel', id: red.id }, { kind: 'pixel', id: red.id }, { kind: 'pixel', id: blue.id }]) || Game.possible([{ kind: 'pixel', id: red.id }, { kind: 'pixel', id: red.id }, { kind: 'pixel', id: blue.id }]).length > 0);
+  assert.ok(Game.possible([]).length === RECIPES.length);
+  for (const r of RECIPES) assert.ok(Game.possible([]).includes(r));
+  assert.ok(noir);
+});
+
 test('mondes : Frozen Core se débloque à 20 pixels de Digital City, paliers de reconstruction', () => {
   const g = game(1);
   const city = SPECIES.filter((s) => s.world === 'city');
@@ -122,7 +143,10 @@ test('mondes : Frozen Core se débloque à 20 pixels de Digital City, paliers de
   assert.ok(!g.s.worlds.includes('frozen'));
   g.add({ id: city[19].id, effect: 'none', anomaly: '' }); g.afterChange();
   assert.ok(g.s.worlds.includes('frozen'));
-  assert.ok(g.s.milestones.city.includes(25));
+  assert.ok(!g.s.milestones.city, 'pas encore 25 % (20 / 140)');
+  for (const s of city.slice(20, 35)) g.add({ id: s.id, effect: 'none', anomaly: '' });
+  g.afterChange();
+  assert.ok(g.s.milestones.city.includes(25), '35 / 140 = 25 %');
   const c0 = g.s.credits;
   for (const s of city) g.add({ id: s.id, effect: 'none', anomaly: '' });
   g.afterChange();

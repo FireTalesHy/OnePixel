@@ -102,4 +102,60 @@ export const WORLDS = [
     unlock: { world: 'space', count: 20, recipes: 3 },
   },
 ];
+
+// Extension : 8 types de plus par monde (80 pixels de plus par monde, 400 au total).
+// shape = silhouette du pixel (carré par défaut).
+const EXTRA_TYPES = {
+  city: [
+    { id: 'bit', name: 'Bit', pattern: 'checker', shape: 'square', tag: 'tech' },
+    { id: 'laser', name: 'Laser', pattern: 'zigzag', shape: 'diamond', tag: 'electrique' },
+    { id: 'arcade', name: 'Arcade', pattern: 'cross', shape: 'round', tag: 'tech' },
+    { id: 'virus', name: 'Virus', pattern: 'noise', shape: 'octo', tag: 'corrompu' },
+    { id: 'drone', name: 'Drone', pattern: 'rings', shape: 'hex', tag: 'tech' },
+    { id: 'enseigne', name: 'Enseigne', pattern: 'bands', shape: 'shield', tag: 'lumiere' },
+    { id: 'pulse', name: 'Pulse', pattern: 'spiral', shape: 'round', tag: 'electrique' },
+    { id: 'cookie', name: 'Cookie', pattern: 'bubble', shape: 'heart', tag: 'corrompu' },
+  ],
+  frozen: [
+    { id: 'flocon', name: 'Flocon', pattern: 'star', shape: 'star', tag: 'froid' },
+    { id: 'iceberg', name: 'Iceberg', pattern: 'shard', shape: 'diamond', tag: 'froid' },
+    { id: 'perle', name: 'Perle', pattern: 'bubble', shape: 'round', tag: 'cristal' },
+    { id: 'prisme', name: 'Prisme', pattern: 'facets', shape: 'hex', tag: 'cristal' },
+    { id: 'stalactite', name: 'Stalactite', pattern: 'zigzag', shape: 'drop', tag: 'froid' },
+    { id: 'banquise', name: 'Banquise', pattern: 'checker', shape: 'square', tag: 'froid' },
+    { id: 'brume', name: 'Brume', pattern: 'noise', shape: 'round', tag: 'froid' },
+    { id: 'quartz', name: 'Quartz', pattern: 'shard', shape: 'octo', tag: 'cristal' },
+  ],
+  inferno: [
+    { id: 'lave', name: 'Lave', pattern: 'waves', shape: 'drop', tag: 'chaud' },
+    { id: 'volcan', name: 'Volcan', pattern: 'rays', shape: 'diamond', tag: 'chaud' },
+    { id: 'phenix', name: 'Phénix', pattern: 'flame', shape: 'heart', tag: 'chaud' },
+    { id: 'obsidienne', name: 'Obsidienne', pattern: 'shard', shape: 'hex', tag: 'chaud' },
+    { id: 'fumee', name: 'Fumée', pattern: 'noise', shape: 'round', tag: 'toxique' },
+    { id: 'etincelle', name: 'Étincelle', pattern: 'star', shape: 'star', tag: 'chaud' },
+    { id: 'demon', name: 'Démon', pattern: 'eye', shape: 'shield', tag: 'mystere' },
+    { id: 'acide', name: 'Acide', pattern: 'bubble', shape: 'drop', tag: 'toxique' },
+  ],
+  space: [
+    { id: 'planete', name: 'Planète', pattern: 'bands', shape: 'round', tag: 'cosmique' },
+    { id: 'lune', name: 'Lune', pattern: 'moon', shape: 'round', tag: 'cosmique' },
+    { id: 'asteroide', name: 'Astéroïde', pattern: 'cracks', shape: 'octo', tag: 'cosmique' },
+    { id: 'pulsar', name: 'Pulsar', pattern: 'spiral', shape: 'star', tag: 'electrique' },
+    { id: 'galaxie', name: 'Galaxie', pattern: 'spiral', shape: 'hex', tag: 'cosmique' },
+    { id: 'orbite', name: 'Orbite', pattern: 'rings', shape: 'round', tag: 'cosmique' },
+    { id: 'abysse', name: 'Abysse', pattern: 'void', shape: 'diamond', tag: 'vide' },
+    { id: 'satellite', name: 'Satellite', pattern: 'cross', shape: 'cross', tag: 'tech' },
+  ],
+  ancient: [
+    { id: 'totem', name: 'Totem', pattern: 'checker', shape: 'shield', tag: 'ancien' },
+    { id: 'parchemin', name: 'Parchemin', pattern: 'scan', shape: 'square', tag: 'ancien' },
+    { id: 'talisman', name: 'Talisman', pattern: 'glow', shape: 'heart', tag: 'mystere' },
+    { id: 'masque', name: 'Masque', pattern: 'eye', shape: 'shield', tag: 'mystere' },
+    { id: 'idole', name: 'Idole', pattern: 'diamond', shape: 'octo', tag: 'ancien' },
+    { id: 'sablier', name: 'Sablier', pattern: 'zigzag', shape: 'hex', tag: 'ancien' },
+    { id: 'hieroglyphe', name: 'Hiéroglyphe', pattern: 'cross', shape: 'square', tag: 'ancien' },
+    { id: 'amulette', name: 'Amulette', pattern: 'bubble', shape: 'drop', tag: 'mystere' },
+  ],
+};
+for (const w of WORLDS) w.extraTypes = EXTRA_TYPES[w.id];
 export const WORLD_BY_ID = Object.fromEntries(WORLDS.map((w) => [w.id, w]));

@@ -14,7 +14,21 @@ function tone(freq, dur, { type = 'square', vol = 0.05, at = 0, slide = 0 } = {}
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
 }
+const TICK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5, divine: 6, transcendent: 7 };
+function noise(dur, vol = 0.08, at = 0) {
+  const a = ctx(); if (!a || !sound.on) return;
+  const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const src = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 900;
+  src.buffer = buf; g.gain.value = vol;
+  src.connect(f).connect(g).connect(a.destination); src.start(a.currentTime + at);
+}
 export const sfx = {
+  tick: (rarity) => tone(900 + (TICK[rarity] || 0) * 140, 0.025, { vol: 0.018 }),
+  step: (t) => { tone(260 * 2 ** (t * 2 / 12), 0.22, { type: 'triangle', vol: 0.06 }); tone(520 * 2 ** (t * 2 / 12), 0.12, { at: 0.04, vol: 0.025 }); },
+  boom: (tier) => { tone(140, 0.7, { type: 'sine', vol: 0.12 + tier * 0.01, slide: -100 }); noise(0.5 + tier * 0.1, 0.05 + tier * 0.01); if (tier >= 6) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 1.6, { at: 0.2 + i * 0.05, type: 'sine', vol: 0.025 })); },
+  whoosh: () => noise(0.6, 0.05),
   click: () => tone(660, 0.05, { vol: 0.03 }),
   gen: (tier) => { tone(320 + tier * 90, 0.08, { vol: 0.04 }); if (tier >= 1) tone(480 + tier * 120, 0.1, { at: 0.06, vol: 0.04 }); },
   reveal: (tier) => { const base = [0, 0, 523, 587, 659, 784, 880, 1047][tier] || 523; [0, 4, 7, 12].forEach((s, i) => tone(base * 2 ** (s / 12), 0.25, { at: i * 0.09, type: 'triangle', vol: 0.06 })); },

@@ -1,0 +1,184 @@
+// Moteur d'effets visuels : particules, ondes de choc, rayons, éclairs, flashs, pluie, distorsion, glitch.
+// Un FX dessine sur un canvas qui couvre sa zone ; il tourne tant qu'il a des effets en cours.
+const TAU = Math.PI * 2;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+export class FX {
+  constructor(canvas) {
+    this.cv = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.items = [];
+    this.emitters = [];
+    this.raf = 0;
+    this.last = 0;
+    this.shakeAmt = 0;
+    this.onShake = null;
+  }
+  size() {
+    const r = this.cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
+    this.dpr = dpr; this.W = r.width; this.H = r.height;
+  }
+  get cx() { return this.W / 2; }
+  get cy() { return this.H / 2; }
+  add(it) { this.items.push({ age: 0, ...it }); this.start(); return this; }
+
+  // ----- effets -----
+  burst({ x = this.cx, y = this.cy, n = 60, colors = ['#fff'], speed = [2, 8], size = [2, 5], life = [0.6, 1.4], gravity = 0.12, drag = 0.985, shape = 'sq', glow = false } = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, TAU), v = rnd(...speed);
+      this.add({ k: 'p', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: rnd(...size), life: rnd(...life), c: typeof colors === 'function' ? colors(i) : pick(colors), g: gravity, drag, shape, spin: rnd(-0.3, 0.3), rot: rnd(0, TAU), glow });
+    }
+    return this;
+  }
+  ring({ x = this.cx, y = this.cy, color = '#fff', r0 = 10, r1 = 300, width = 10, life = 0.7, delay = 0 } = {}) { return this.add({ k: 'ring', x, y, c: color, r0, r1, w: width, life, delay }); }
+  rays({ x = this.cx, y = this.cy, color = '#fff', n = 14, len = 600, width = 0.09, life = 2.5, spin = 0.5, rainbow = false, delay = 0 } = {}) { return this.add({ k: 'rays', x, y, c: color, n, len, wd: width, life, spin, rainbow, delay }); }
+  flash({ color = '#fff', alpha = 0.9, life = 0.45, delay = 0 } = {}) { return this.add({ k: 'flash', c: color, a: alpha, life, delay }); }
+  bolt({ x1 = this.cx, y1 = 0, x2 = this.cx, y2 = this.cy, color = '#c9a6ff', life = 0.35, width = 3, delay = 0 } = {}) {
+    const pts = [[x1, y1]], n = 9;
+    for (let i = 1; i < n; i++) { const t = i / n; pts.push([x1 + (x2 - x1) * t + rnd(-25, 25), y1 + (y2 - y1) * t + rnd(-12, 12)]); }
+    pts.push([x2, y2]);
+    return this.add({ k: 'bolt', pts, c: color, life, w: width, delay });
+  }
+  /** Pluie continue pendant `dur` secondes (pièces dorées, plumes, confettis…). */
+  rain({ dur = 2, rate = 60, colors = ['#ffd84a'], size = [3, 7], up = false, sway = 1, shape = 'sq' } = {}) {
+    this.emitters.push({ t: 0, dur, rate, acc: 0, fn: () => this.add({ k: 'p', x: rnd(0, this.W), y: up ? this.H + 10 : -10, vx: rnd(-0.5, 0.5) * sway, vy: up ? rnd(-3, -1.2) : rnd(1.5, 4), s: rnd(...size), life: 4, c: pick(colors), g: up ? -0.005 : 0.03, drag: 1, shape, spin: rnd(-0.1, 0.1), rot: rnd(0, TAU), sway }) });
+    this.start(); return this;
+  }
+  /** Étoiles qui filent depuis le centre (saut hyperspatial). */
+  warp({ dur = 2, rate = 140, colors = ['#bff8ff', '#ffffff', '#9a7bff'] } = {}) {
+    this.emitters.push({ t: 0, dur, rate, acc: 0, fn: () => { const a = rnd(0, TAU), v = rnd(1, 3); this.add({ k: 'streak', x: this.cx, y: this.cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, acc: 1.07, life: 1.6, c: pick(colors) }); } });
+    this.start(); return this;
+  }
+  glitch({ life = 0.8, delay = 0 } = {}) { return this.add({ k: 'glitch', life, delay }); }
+  /** Feux d'artifice répétés pendant `dur` secondes. */
+  fireworks({ dur = 3, every = 0.45, colors = ['#fff'] } = {}) {
+    this.emitters.push({ t: 0, dur, rate: 1 / every, acc: 0.99, fn: () => {
+      const x = rnd(this.W * 0.15, this.W * 0.85), y = rnd(this.H * 0.12, this.H * 0.55), c = typeof colors === 'function' ? colors() : pick(colors);
+      this.burst({ x, y, n: 70, colors: [c, '#fff'], speed: [1.5, 5.5], life: [0.8, 1.5], gravity: 0.05, size: [2, 4], glow: true });
+      this.ring({ x, y, color: c, r1: 90, width: 3, life: 0.5 });
+    } });
+    this.start(); return this;
+  }
+  shake(amount = 10) { this.shakeAmt = Math.max(this.shakeAmt, amount); this.start(); return this; }
+  clear() { this.items = []; this.emitters = []; this.ctx.clearRect(0, 0, this.cv.width, this.cv.height); }
+
+  // ----- boucle -----
+  start() {
+    if (this.raf) return;
+    this.last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+      this.step(dt);
+      this.raf = this.items.length || this.emitters.length || this.shakeAmt > 0.3 ? requestAnimationFrame(loop) : 0;
+      if (!this.raf) this.ctx.clearRect(0, 0, this.cv.width, this.cv.height);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  stop() { cancelAnimationFrame(this.raf); this.raf = 0; this.clear(); }
+
+  step(dt) {
+    this.size();
+    const { ctx } = this, f = dt * 60;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.W, this.H);
+    for (const e of this.emitters) {
+      e.t += dt; e.acc += e.rate * dt;
+      while (e.acc >= 1) { e.acc -= 1; e.fn(); }
+    }
+    this.emitters = this.emitters.filter((e) => e.t < e.dur);
+    if (this.shakeAmt > 0.3) {
+      if (this.onShake) this.onShake(rnd(-1, 1) * this.shakeAmt, rnd(-1, 1) * this.shakeAmt);
+      this.shakeAmt *= Math.pow(0.88, f);
+      if (this.shakeAmt <= 0.3 && this.onShake) this.onShake(0, 0);
+    }
+    const keep = [];
+    for (const it of this.items) {
+      if (it.delay > 0) { it.delay -= dt; keep.push(it); continue; }
+      it.age += dt;
+      const k = it.age / it.life;
+      if (k >= 1) continue;
+      keep.push(it);
+      this.draw(it, k, f);
+    }
+    this.items = keep;
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0;
+  }
+
+  draw(it, k, f) {
+    const { ctx } = this;
+    switch (it.k) {
+      case 'p': {
+        it.vx *= Math.pow(it.drag, f); it.vy = it.vy * Math.pow(it.drag, f) + it.g * f;
+        it.x += it.vx * f + (it.sway ? Math.sin(it.age * 3 + it.rot) * 0.6 * it.sway : 0); it.y += it.vy * f; it.rot += it.spin * f;
+        ctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
+        ctx.fillStyle = it.c;
+        if (it.glow) { ctx.shadowColor = it.c; ctx.shadowBlur = 8; } else ctx.shadowBlur = 0;
+        ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot);
+        if (it.shape === 'star') {
+          ctx.beginPath();
+          for (let i = 0; i < 10; i++) { const r = i % 2 ? it.s * 0.45 : it.s * 1.3, a = (i * Math.PI) / 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+          ctx.fill();
+        } else if (it.shape === 'coin') { ctx.scale(Math.abs(Math.cos(it.age * 6)) + 0.15, 1); ctx.fillRect(-it.s, -it.s, it.s * 2, it.s * 2); ctx.fillStyle = '#fff8'; ctx.fillRect(-it.s * 0.4, -it.s, it.s * 0.5, it.s * 2); }
+        else if (it.shape === 'feather') { ctx.fillRect(-it.s * 0.4, -it.s * 1.6, it.s * 0.8, it.s * 3.2); }
+        else ctx.fillRect(-it.s / 2, -it.s / 2, it.s, it.s);
+        ctx.restore();
+        break;
+      }
+      case 'streak': {
+        it.vx *= Math.pow(it.acc, f); it.vy *= Math.pow(it.acc, f);
+        const x0 = it.x; const y0 = it.y;
+        it.x += it.vx * f; it.y += it.vy * f;
+        ctx.globalAlpha = Math.min(1, k * 4) * (1 - k);
+        ctx.strokeStyle = it.c; ctx.lineWidth = 1.5 + k * 2;
+        ctx.beginPath(); ctx.moveTo(x0 - it.vx * 3, y0 - it.vy * 3); ctx.lineTo(it.x, it.y); ctx.stroke();
+        break;
+      }
+      case 'ring': {
+        const e = 1 - Math.pow(1 - k, 3);
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = it.c; ctx.lineWidth = it.w * (1 - k) + 1;
+        ctx.shadowColor = it.c; ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(it.x, it.y, it.r0 + (it.r1 - it.r0) * e, 0, TAU); ctx.stroke();
+        break;
+      }
+      case 'rays': {
+        const alpha = Math.min(1, k * 5) * Math.min(1, (1 - k) * 3);
+        ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.age * it.spin);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < it.n; i++) {
+          ctx.rotate(TAU / it.n);
+          const g = ctx.createLinearGradient(0, 0, 0, -it.len);
+          const c = it.rainbow ? `hsl(${(i * 360) / it.n + it.age * 120},100%,65%)` : it.c;
+          g.addColorStop(0, c); g.addColorStop(1, 'transparent');
+          ctx.globalAlpha = alpha * 0.35; ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(it.len * it.wd, -it.len); ctx.lineTo(-it.len * it.wd, -it.len); ctx.fill();
+        }
+        ctx.restore();
+        break;
+      }
+      case 'flash': ctx.globalAlpha = it.a * (1 - k) ** 2; ctx.fillStyle = it.c; ctx.fillRect(0, 0, this.W, this.H); break;
+      case 'bolt': {
+        ctx.globalAlpha = (1 - k) * (Math.random() > 0.2 ? 1 : 0.3);
+        ctx.strokeStyle = it.c; ctx.shadowColor = it.c; ctx.shadowBlur = 16; ctx.lineWidth = it.w;
+        ctx.beginPath(); it.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = it.w * 0.4; ctx.stroke();
+        break;
+      }
+      case 'glitch': {
+        ctx.globalAlpha = 0.85 * (1 - k);
+        for (let i = 0; i < 9; i++) {
+          if (Math.random() > 0.6) continue;
+          const y = rnd(0, this.H), h = rnd(2, 18);
+          ctx.fillStyle = pick(['#ff00b4', '#00ffd0', '#ffffff', '#3d7bff']);
+          ctx.fillRect(rnd(-40, 40), y, this.W, h * 0.3);
+          ctx.globalAlpha *= 0.9;
+        }
+        break;
+      }
+    }
+  }
+}
+
+export const TIER_COLORS = ['#a9b4c8', '#5ee08a', '#4aa8ff', '#b45cff', '#ffc94a', '#ff4a8d', '#fff3b0', '#7cf7ff'];

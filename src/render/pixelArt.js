@@ -21,6 +21,35 @@ const hsl = (h, s, l, a = 1) => `hsla(${((h % 360) + 360) % 360},${Math.max(0, M
 const cache = new Map();
 const H = (str) => cache.get(str) ?? (cache.set(str, hexToHsl(str)), cache.get(str));
 const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+/** La case (x, y) fait-elle partie de la silhouette ? */
+function inShape(shape, x, y) {
+  if (x < 0 || y < 0 || x >= G || y >= G) return false;
+  const c = (G - 1) / 2, dx = x - c, dy = y - c, ax = Math.abs(dx), ay = Math.abs(dy);
+  switch (shape) {
+    case 'round': return Math.hypot(dx, dy) <= 5.9;
+    case 'diamond': return ax + ay <= 6.6;
+    case 'hex': return ay <= 5.5 && ax <= 5.6 - Math.max(0, ay - 2.5) * 0.9;
+    case 'octo': return ax + ay <= 8.2;
+    case 'cross': return ax < 2.6 || ay < 2.6;
+    case 'shield': return y <= 5 ? true : ax <= 5.6 - (y - 5) * 0.95;
+    case 'drop': return y < 6 ? ax <= (y + 0.5) * 0.62 : Math.hypot(dx, y - 6.5) <= 5.1;
+    case 'heart': return Math.hypot(dx + 2.6, dy + 1.8) <= 3.05 || Math.hypot(dx - 2.6, dy + 1.8) <= 3.05 || (dy >= -1.8 && ax <= 5.6 * (1 - (dy + 1.8) / 7.4));
+    case 'star': return ax + ay <= 4.6 || (ax < 1.6 && ay <= 6) || (ay < 1.6 && ax <= 6) || (Math.abs(ax - ay) < 1.1 && ax + ay <= 8.4);
+    default: return !((x === 0 || x === G - 1) && (y === 0 || y === G - 1));
+  }
+}
+const maskCache = new Map();
+function maskOf(shape) {
+  if (maskCache.has(shape)) return maskCache.get(shape);
+  const m = [];
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    const inside = inShape(shape, x, y);
+    const edge = inside && !(inShape(shape, x - 1, y) && inShape(shape, x + 1, y) && inShape(shape, x, y - 1) && inShape(shape, x, y + 1));
+    m.push(inside ? (edge ? 2 : 1) : 0);
+  }
+  maskCache.set(shape, m);
+  return m;
+}
 const strHash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 11);
 
 /** Décalage de luminosité (−1..1) d'une case selon le motif du type. */
@@ -48,6 +77,14 @@ function patternAt(p, x, y, t, rnd) {
     case 'rune': return (x === 3 || x === 8 || y === 3 || (y === 8 && x > 3 && x < 8)) && x > 1 && x < 10 && y > 1 && y < 10 ? 0.45 : -0.05;
     case 'eye': return Math.abs(dy) < 3.2 - Math.abs(dx) * 0.4 ? (d < 1.8 ? -0.7 : 0.4) : -0.15;
     case 'scan': return Math.abs(y - ((t * 8) % G)) < 1 ? 0.5 : (y % 2 ? -0.1 : 0.05);
+    case 'checker': return ((x >> 1) + (y >> 1)) % 2 ? 0.25 : -0.15;
+    case 'zigzag': return Math.abs(((x + Math.floor(t * 4)) % 6) - 3) === y % 4 ? 0.5 : -0.08;
+    case 'noise': return (rnd(x + Math.floor(t * 3), y) - 0.5) * 0.7;
+    case 'cross': return (Math.abs(dx) < 1.1 || Math.abs(dy) < 1.1) ? 0.45 : ((x + y) % 2 ? -0.05 : -0.15);
+    case 'spiral': return 0.4 * Math.sin(a * 2 + d * 1.3 - t * 4);
+    case 'bubble': { const k = rnd(x >> 1, y >> 1); return k > 0.75 ? 0.5 * Math.sin(t * 3 + k * 9) + 0.15 : -0.05; }
+    case 'shard': return ((x * 2 + y) % 7 < 2 ? 0.45 : (x - y + 20) % 9 < 2 ? -0.35 : 0.05);
+    case 'moon': return Math.hypot(dx - 1.8, dy - 1.2) < 3.4 ? -0.45 : (rnd(x, y) > 0.86 ? -0.25 : 0.12);
     default: return 0;
   }
 }
@@ -157,17 +194,19 @@ function tile(ctx, ox, oy, S, sp, anomaly, stage, t, hueShift) {
   const seed = strHash(sp.id);
   const rnd = (x, y) => { const v = Math.sin(seed + x * 12.9898 + y * 78.233) * 43758.5453; return v - Math.floor(v); };
   const corrupt = anomaly === 'corrupt' ? seeded(seed + Math.floor(t * 8)) : null;
+  const mask = maskOf(sp.shape || 'square');
   for (let y = 0; y < G; y++) {
     for (let x = 0; x < G; x++) {
-      if ((x === 0 || x === G - 1) && (y === 0 || y === G - 1)) continue; // coins arrondis
-      const edge = x === 0 || y === 0 || x === G - 1 || y === G - 1;
+      const m = mask[y * G + x];
+      if (!m) continue; // hors de la silhouette
+      const edge = m === 2;
       let L;
       if (edge) L = l * 0.35;
       else {
         const shade = ((G - x - y) / G) * 18; // lumière en haut à gauche
         L = l + shade + patternAt(sp.pattern, x, y, t, rnd) * 30;
-        if (x === 1 && y > 1 && y < 5) L += 18; // reflet
-        if (y === 1 && x > 1 && x < 5) L += 18;
+        if (mask[y * G + x - 1] === 2 && y > 1 && y < 6 && x < 5) L += 18; // reflet
+        if (mask[(y - 1) * G + x] === 2 && x > 1 && x < 6 && y < 5) L += 18;
       }
       let hh = h, ss = s, ll = L;
       if (sp.pattern === 'iris' && !edge) hh += (x + y) * 12 + t * 40;
@@ -215,9 +254,9 @@ export function startPixelLoop(reduced = () => false) {
   raf = requestAnimationFrame(loop);
 }
 
-/** Mosaïque d'un monde : une case par pixel (10 × 6), allumée quand il est découvert. */
+/** Mosaïque d'un monde : une case par pixel (14 × 10), allumée quand il est découvert. */
 export function drawMosaic(ctx, w, h, world, species, found, t = 0) {
-  const cols = 10, rows = 6, cw = w / cols, ch = h / rows;
+  const cols = 14, rows = Math.ceil(species.length / 14), cw = w / cols, ch = h / rows;
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, world.bg[0]); g.addColorStop(1, world.bg[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);

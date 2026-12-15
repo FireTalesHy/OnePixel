@@ -1,7 +1,7 @@
 // Cache hors ligne : le jeu se lance sans réseau (le classement attend la reconnexion).
-const CACHE = 'onepixel-v1';
+const CACHE = 'onepixel-v2';
 const FILES = ['./', 'index.html', 'styles/main.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'src/main.js', 'src/audio.js', 'src/online.js', 'src/core/game.js', 'src/render/pixelArt.js',
+  'src/main.js', 'src/audio.js', 'src/online.js', 'src/core/game.js', 'src/render/pixelArt.js', 'src/render/fx.js',
   'src/data/rarities.js', 'src/data/worlds.js', 'src/data/species.js', 'src/data/extras.js', 'src/data/meta.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== CACHE).map((x) => caches.delete(x))))); self.clients.claim(); });

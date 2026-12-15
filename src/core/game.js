@@ -4,6 +4,7 @@ import { SPECIES, SPECIES_BY_ID, speciesOf } from '../data/species.js';
 import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_PIXELS, DAILY_CHANCE, RECIPES, STAGES } from '../data/extras.js';
 import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD } from '../data/meta.js';
 
+export const WORLD_SIZE = Object.fromEntries(WORLDS.map((w) => [w.id, SPECIES.filter((s) => s.world === w.id).length]));
 export const ALL = Object.fromEntries([...SPECIES, ...DAILY_PIXELS, ...RECIPES].map((s) => [s.id, s]));
 export const WORLD_MILESTONES = [
   { pct: 25, credits: 500, luck: 0.05 }, { pct: 50, credits: 2500, luck: 0.05 },
@@ -32,7 +33,7 @@ export function defaultSave() {
     stats: { gens: 0, best: -1, bestId: '', bestAnomaly: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, evolutions: 0 },
     daily: { day: '', hunt: null, fusion: null },
     auto: false, history: [], community: { pending: 0, reached: '' },
-    settings: { sound: true, reduced: false, skipCommon: false },
+    settings: { sound: true, reduced: false, skipCommon: false, spin: true },
   };
 }
 
@@ -235,6 +236,20 @@ export class Game {
     // si plusieurs recettes conviennent, la plus rare l'emporte
     return RECIPES.filter((r) => r.needs.length === ings.length && assign(r.needs, ings)).sort((a, b) => tierOf(b.rarity) - tierOf(a.rarity))[0] || null;
   }
+  /** Ces ingrédients peuvent-ils encore mener à une recette (en en ajoutant d'autres) ? */
+  static compatible(ings) {
+    const assign = (needs, left) => {
+      if (!left.length) return true;
+      const [ing, ...rest] = left;
+      return needs.some((n, i) => Game.fits(n, ing) && assign(needs.filter((_, k) => k !== i), rest));
+    };
+    return RECIPES.some((r) => r.needs.length >= ings.length && assign(r.needs, ings));
+  }
+  /** Nombre de recettes encore possibles avec ces ingrédients. */
+  static possible(ings) {
+    const assign = (needs, left) => !left.length || needs.some((n, i) => Game.fits(n, left[0]) && assign(needs.filter((_, k) => k !== i), left.slice(1)));
+    return RECIPES.filter((r) => r.needs.length >= ings.length && assign(r.needs, ings));
+  }
   /** Peut-on utiliser ces ingrédients (assez d'exemplaires) ? */
   hasIngredients(ings) {
     const need = {};
@@ -261,7 +276,7 @@ export class Game {
 
   // ---------- mondes ----------
   uniqueIn(world) { return SPECIES.filter((s) => s.world === world && this.s.pixels[s.id]?.total).length; }
-  worldPct(world) { return Math.round((this.uniqueIn(world) / 60) * 100); }
+  worldPct(world) { return Math.floor((this.uniqueIn(world) / WORLD_SIZE[world]) * 100); }
   canUnlock(w) {
     if (!w.unlock) return true;
     return this.uniqueIn(w.unlock.world) >= w.unlock.count && (!w.unlock.recipes || this.s.recipes.length >= w.unlock.recipes);
@@ -305,7 +320,7 @@ export class Game {
       recipes: s.recipes.length,
       evolved: Object.values(s.pixels).reduce((a, p) => a + (p.stage - 1), 0),
       stage4: Object.values(s.pixels).filter((p) => p.stage >= 4).length,
-      fullWorlds: WORLDS.filter((w) => this.uniqueIn(w.id) >= 60).length,
+      fullWorlds: WORLDS.filter((w) => this.uniqueIn(w.id) >= WORLD_SIZE[w.id]).length,
       daily: s.dailyFound.length,
     };
   }
