@@ -1,0 +1,39 @@
+# ONE PIXEL — Beyond the Color
+
+> Un seul pixel peut tout changer.
+
+**▶ Jouer : https://firetaleshy.github.io/onepixel/**
+
+Un jeu de collection navigateur : génère des pixels, découvre les 300 espèces, fusionne-les, fais-les évoluer et reconstruis cinq mondes numériques. Classement mondial en ligne.
+
+## Le jeu
+
+- **Générateur** : chaque pixel a une couleur, un type, un effet (lueur, particules, pulsation, balayage, satellites, glitch, aura) et une rareté.
+- **8 raretés** : Commun (1/2), Peu commun (1/10), Rare (1/50), Épique (1/500), Légendaire (1/5 000), Mythique (1/50 000), Divin (1/500 000), Transcendant (1/5 000 000). Plus c'est rare, plus la révélation est spectaculaire.
+- **300 pixels** répartis dans **5 mondes** (Digital City, Frozen Core, Inferno, Deep Space, Ancient Code), 60 par monde. Chaque découverte reconstruit une case de la mosaïque du monde ; à 25, 50, 75 et 100 % : crédits et chance permanente. Les mondes se débloquent en complétant le précédent.
+- **Fusion** : 20 recettes (3 rouges = Magma, 3 bleus = Glace, Magma + Glace = Vapeur, 2 électriques + une anomalie chromatique = Tesla…), plusieurs secrètes. Une fusion ratée ne coûte rien et donne un indice.
+- **Évolution** en 4 stades (Éveillé, Ascendant, Absolu) avec des exemplaires, des fragments du monde et, pour le dernier, deux effets différents.
+- **Anomalies** (≈ 1/1 500) : chromatique, corrompue, multiple, illisible, fantôme, inversée, fractale, écho. Elles ont leur propre collection.
+- **Défis** : pixel du jour (un par jour de la semaine), chasse aux couleurs, défi de fusion, Lucky Weekend (chance ×2 le week-end) et un objectif communautaire hebdomadaire (1 000 000 de générations, +25 % de chance pour tous s'il est atteint).
+- **Atelier** : Chance, Vitesse, Multi-génération, Auto-générateur, Aimant à fragments, Détecteur d'anomalies.
+- **Profil** : statistiques, vitrine de 10 pixels, 32 badges.
+- **Classements** : pixel le plus rare, collection la plus complète, le plus évolué, recettes découvertes, générations. Touche un joueur pour voir son profil et sa vitrine.
+
+Sauvegarde automatique dans le navigateur, jouable hors ligne (PWA), sans inscription.
+
+## Technique
+
+- JavaScript (modules ES) et canvas, sans dépendance ni étape de build ; les pixels sont dessinés en code.
+- `src/data/` : raretés, mondes, les 300 espèces, effets, anomalies, recettes, améliorations, badges.
+- `src/core/game.js` : toute la logique (tirages, collection, recyclage, évolution, fusion, mondes, défis, badges), testée sous Node.
+- `src/render/pixelArt.js` : le rendu des pixels et des mosaïques.
+- `src/main.js` : l'interface.
+- Classement : l'API `api/onepixel.js` du dépôt [WBwyzanfiret](https://github.com/FireTalesHy/WBwyzanfiret) (Vercel + Upstash Redis). Le jeu crée un identifiant anonyme et une clé secrète sur l'appareil ; seule cette clé peut modifier le profil.
+
+```bash
+npm start   # serveur local sur http://localhost:8080
+npm test    # tests de la logique du jeu
+python3 tests/e2e.py http://localhost:8080/   # test navigateur (Playwright)
+```
+
+Par FireTalesHy. Retrouve-le sur la [GameBank](https://firetaleshy.github.io/WBwyzanfiret/onepixel.html).

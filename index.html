@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ONE PIXEL — Beyond the Color</title>
+  <meta name="description" content="Génère des pixels, collectionne les 300 espèces, fusionne-les, fais-les évoluer et reconstruis cinq mondes numériques. Classement en ligne.">
+  <meta name="theme-color" content="#07060f">
+  <meta property="og:title" content="ONE PIXEL — Beyond the Color">
+  <meta property="og:description" content="Un seul pixel peut tout changer. Génère, collectionne, fusionne et fais évoluer des pixels uniques.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="brand"><span class="logo-px"></span><b>ONE PIXEL</b><small>Beyond the Color</small></div>
+      <div class="wallet">
+        <span class="chip" title="Crédits"><i>◆</i><b id="credits">0</b></span>
+        <span class="chip" id="frag-chip" title="Fragments du monde actif"><i>✦</i><b id="frags">0</b></span>
+        <button class="icon-btn" id="btn-sound" title="Son" aria-label="Son">🔊</button>
+      </div>
+    </header>
+
+    <main id="view"></main>
+
+    <nav class="tabs" id="tabs">
+      <button data-tab="gen" class="on"><span>◉</span>Générer</button>
+      <button data-tab="col"><span>▦</span>Collection</button>
+      <button data-tab="fuse"><span>⚗</span>Fusion</button>
+      <button data-tab="worlds"><span>🌐</span>Mondes</button>
+      <button data-tab="events"><span>📅</span>Défis</button>
+      <button data-tab="shop"><span>⚙</span>Atelier</button>
+      <button data-tab="profile"><span>👤</span>Profil</button>
+      <button data-tab="lb"><span>🏆</span>Classement</button>
+    </nav>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal" hidden></div>
+  <div id="reveal" hidden></div>
+  <noscript>ONE PIXEL a besoin de JavaScript.</noscript>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+import { WORLDS } from './worlds.js';
+import { RARITIES } from './rarities.js';
+
+// 300 pixels : chaque monde × 6 types × 10 couleurs. La rareté de chaque pixel est fixée par une graine
+// (même catalogue pour tous les joueurs). Répartition par monde : 16 / 13 / 11 / 8 / 6 / 3 / 2 / 1.
+const PER_WORLD = [16, 13, 11, 8, 6, 3, 2, 1];
+const TRANSCENDENT_NAMES = { city: 'Pixel Source', frozen: 'Zéro Absolu', inferno: 'Noyau Primordial', space: 'Singularité', ancient: 'Premier Octet' };
+const DIVINE_PREFIX = ['Prime', 'Éternel'];
+const MYTHIC_PREFIX = ['Grand', 'Ancestral', 'Royal'];
+
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function build() {
+  const list = [];
+  WORLDS.forEach((w, wi) => {
+    const rarities = [];
+    PER_WORLD.forEach((n, i) => { for (let k = 0; k < n; k++) rarities.push(RARITIES[i].id); });
+    const rng = seeded(1000 + wi * 77);
+    for (let i = rarities.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [rarities[i], rarities[j]] = [rarities[j], rarities[i]]; }
+    let k = 0, div = 0, myth = 0;
+    for (const t of w.types) {
+      for (const c of w.colors) {
+        const rarity = rarities[k];
+        let name = `${t.name} ${c.name}`;
+        if (rarity === 'transcendent') name = TRANSCENDENT_NAMES[w.id];
+        else if (rarity === 'divine') name = `${t.name} ${DIVINE_PREFIX[div++ % 2]} ${c.name}`;
+        else if (rarity === 'mythic') name = `${MYTHIC_PREFIX[myth++ % 3]} ${t.name} ${c.name}`;
+        list.push({ id: `${w.id}-${t.id}-${c.id}`, n: wi * 60 + k + 1, world: w.id, type: t.id, typeName: t.name, pattern: t.pattern, tag: t.tag,
+          color: c.hex, colorName: c.name, group: c.group, rarity, name });
+        k++;
+      }
+    }
+  });
+  return list;
+}
+
+export const SPECIES = build();
+export const SPECIES_BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
+export const speciesOf = (world, rarity) => SPECIES.filter((s) => s.world === world && s.rarity === rarity);

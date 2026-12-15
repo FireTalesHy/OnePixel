@@ -1,0 +1,105 @@
+// Les 5 mondes numériques. Chacun : 6 types × 10 couleurs = 60 pixels.
+// group = famille de couleur (pour la fusion et la chasse aux couleurs) ; tag = nature du type.
+export const WORLDS = [
+  {
+    id: 'city', name: 'Digital City', icon: '🌆', accent: '#ff3df2', bg: ['#0d0221', '#2a0a4a'],
+    desc: 'Une métropole de néons et de signaux brouillés.',
+    types: [
+      { id: 'neon', name: 'Néon', pattern: 'glow', tag: 'electrique' },
+      { id: 'glitch', name: 'Glitch', pattern: 'glitch', tag: 'corrompu' },
+      { id: 'cyber', name: 'Cyber', pattern: 'grid', tag: 'tech' },
+      { id: 'circuit', name: 'Circuit', pattern: 'circuit', tag: 'electrique' },
+      { id: 'holo', name: 'Holo', pattern: 'iris', tag: 'lumiere' },
+      { id: 'signal', name: 'Signal', pattern: 'waves', tag: 'electrique' },
+    ],
+    colors: [
+      { id: 'magenta', name: 'Magenta', hex: '#ff2bd6', group: 'rose' }, { id: 'cyan', name: 'Cyan', hex: '#21e6ff', group: 'bleu' },
+      { id: 'electrique', name: 'Électrique', hex: '#3d7bff', group: 'bleu' }, { id: 'lime', name: 'Lime', hex: '#b6ff2e', group: 'vert' },
+      { id: 'violet', name: 'Violet', hex: '#9b45ff', group: 'violet' }, { id: 'rose', name: 'Rose', hex: '#ff7ab8', group: 'rose' },
+      { id: 'ambre', name: 'Ambre', hex: '#ffb020', group: 'jaune' }, { id: 'azur', name: 'Azur', hex: '#3fa9ff', group: 'bleu' },
+      { id: 'menthe', name: 'Menthe', hex: '#3dffb0', group: 'vert' }, { id: 'argent', name: 'Argent', hex: '#c8d2e6', group: 'blanc' },
+    ],
+    unlock: null,
+  },
+  {
+    id: 'frozen', name: 'Frozen Core', icon: '❄️', accent: '#8fe6ff', bg: ['#04121f', '#0f3554'],
+    desc: 'Le cœur gelé d\'un serveur oublié, tapissé de cristaux.',
+    types: [
+      { id: 'glace', name: 'Glace', pattern: 'facets', tag: 'froid' },
+      { id: 'cristal', name: 'Cristal', pattern: 'diamond', tag: 'cristal' },
+      { id: 'neige', name: 'Neige', pattern: 'dots', tag: 'froid' },
+      { id: 'givre', name: 'Givre', pattern: 'frost', tag: 'froid' },
+      { id: 'aurore', name: 'Aurore', pattern: 'bands', tag: 'lumiere' },
+      { id: 'blizzard', name: 'Blizzard', pattern: 'swirl', tag: 'froid' },
+    ],
+    colors: [
+      { id: 'polaire', name: 'Polaire', hex: '#e8fbff', group: 'blanc' }, { id: 'saphir', name: 'Saphir', hex: '#2d6bff', group: 'bleu' },
+      { id: 'opale', name: 'Opale', hex: '#bfe8ff', group: 'blanc' }, { id: 'perle', name: 'Perle', hex: '#f2eaff', group: 'blanc' },
+      { id: 'lavande', name: 'Lavande', hex: '#b9a2ff', group: 'violet' }, { id: 'turquoise', name: 'Turquoise', hex: '#30e0d0', group: 'bleu' },
+      { id: 'nacre', name: 'Nacré', hex: '#ffe4f2', group: 'rose' }, { id: 'ceruleen', name: 'Céruléen', hex: '#57b8ff', group: 'bleu' },
+      { id: 'boreal', name: 'Boréal', hex: '#5dffa8', group: 'vert' }, { id: 'glacier', name: 'Glacier', hex: '#9fd8ff', group: 'bleu' },
+    ],
+    unlock: { world: 'city', count: 20 },
+  },
+  {
+    id: 'inferno', name: 'Inferno', icon: '🔥', accent: '#ff6a2a', bg: ['#1a0402', '#4a0f06'],
+    desc: 'Des rivières de magma où brûlent les données corrompues.',
+    types: [
+      { id: 'feu', name: 'Feu', pattern: 'flame', tag: 'chaud' },
+      { id: 'magma', name: 'Magma', pattern: 'cracks', tag: 'chaud' },
+      { id: 'cendre', name: 'Cendre', pattern: 'dots', tag: 'chaud' },
+      { id: 'braise', name: 'Braise', pattern: 'glow', tag: 'chaud' },
+      { id: 'soufre', name: 'Soufre', pattern: 'bands', tag: 'toxique' },
+      { id: 'eruption', name: 'Éruption', pattern: 'rays', tag: 'chaud' },
+    ],
+    colors: [
+      { id: 'cramoisi', name: 'Cramoisi', hex: '#ff2a3d', group: 'rouge' }, { id: 'ecarlate', name: 'Écarlate', hex: '#ff4d2a', group: 'rouge' },
+      { id: 'orange', name: 'Orange', hex: '#ff8a1f', group: 'orange' }, { id: 'or', name: 'Or', hex: '#ffd23a', group: 'jaune' },
+      { id: 'carmin', name: 'Carmin', hex: '#d4143c', group: 'rouge' }, { id: 'rubis', name: 'Rubis', hex: '#ff2266', group: 'rouge' },
+      { id: 'cuivre', name: 'Cuivre', hex: '#d9773a', group: 'orange' }, { id: 'grenat', name: 'Grenat', hex: '#a8123a', group: 'rouge' },
+      { id: 'ocre', name: 'Ocre', hex: '#e0a030', group: 'jaune' }, { id: 'charbon', name: 'Charbon', hex: '#4a3a3a', group: 'noir' },
+    ],
+    unlock: { world: 'frozen', count: 20 },
+  },
+  {
+    id: 'space', name: 'Deep Space', icon: '🌌', accent: '#9a7bff', bg: ['#02020c', '#140a3a'],
+    desc: 'Le vide entre les étoiles, où dérivent des pixels cosmiques.',
+    types: [
+      { id: 'etoile', name: 'Étoile', pattern: 'star', tag: 'lumiere' },
+      { id: 'vide', name: 'Vide', pattern: 'void', tag: 'vide' },
+      { id: 'cosmos', name: 'Cosmos', pattern: 'swirl', tag: 'cosmique' },
+      { id: 'nebuleuse', name: 'Nébuleuse', pattern: 'iris', tag: 'cosmique' },
+      { id: 'comete', name: 'Comète', pattern: 'rays', tag: 'cosmique' },
+      { id: 'quasar', name: 'Quasar', pattern: 'rings', tag: 'electrique' },
+    ],
+    colors: [
+      { id: 'indigo', name: 'Indigo', hex: '#4b3dff', group: 'violet' }, { id: 'pourpre', name: 'Pourpre', hex: '#a03dff', group: 'violet' },
+      { id: 'nuit', name: 'Nuit', hex: '#1b2470', group: 'bleu' }, { id: 'stellaire', name: 'Stellaire', hex: '#fff6c0', group: 'jaune' },
+      { id: 'galactique', name: 'Galactique', hex: '#ff5ad1', group: 'rose' }, { id: 'ultraviolet', name: 'Ultraviolet', hex: '#7a2bff', group: 'violet' },
+      { id: 'sideral', name: 'Sidéral', hex: '#5fd8ff', group: 'bleu' }, { id: 'lunaire', name: 'Lunaire', hex: '#d8dcf0', group: 'blanc' },
+      { id: 'solaire', name: 'Solaire', hex: '#ffb340', group: 'orange' }, { id: 'abyssal', name: 'Abyssal', hex: '#0a1030', group: 'noir' },
+    ],
+    unlock: { world: 'inferno', count: 20 },
+  },
+  {
+    id: 'ancient', name: 'Ancient Code', icon: '📜', accent: '#d8b45a', bg: ['#120d04', '#2e2410'],
+    desc: 'Les premières lignes de code de l\'univers, gravées dans la pierre.',
+    types: [
+      { id: 'rune', name: 'Rune', pattern: 'rune', tag: 'ancien' },
+      { id: 'relique', name: 'Relique', pattern: 'diamond', tag: 'ancien' },
+      { id: 'oracle', name: 'Oracle', pattern: 'eye', tag: 'mystere' },
+      { id: 'sceau', name: 'Sceau', pattern: 'rings', tag: 'ancien' },
+      { id: 'codex', name: 'Codex', pattern: 'scan', tag: 'tech' },
+      { id: 'glyphe', name: 'Glyphe', pattern: 'rune', tag: 'mystere' },
+    ],
+    colors: [
+      { id: 'sepia', name: 'Sépia', hex: '#a8804a', group: 'orange' }, { id: 'jade', name: 'Jade', hex: '#2fbf7a', group: 'vert' },
+      { id: 'bronze', name: 'Bronze', hex: '#c0803a', group: 'orange' }, { id: 'ivoire', name: 'Ivoire', hex: '#f4ead0', group: 'blanc' },
+      { id: 'obsidienne', name: 'Obsidienne', hex: '#2a1f3a', group: 'noir' }, { id: 'emeraude', name: 'Émeraude', hex: '#18d07a', group: 'vert' },
+      { id: 'topaze', name: 'Topaze', hex: '#ffc23a', group: 'jaune' }, { id: 'ambre_ancien', name: 'Ambré', hex: '#e88a1a', group: 'orange' },
+      { id: 'patine', name: 'Patine', hex: '#5aa89a', group: 'vert' }, { id: 'celeste', name: 'Céleste', hex: '#9ad0ff', group: 'bleu' },
+    ],
+    unlock: { world: 'space', count: 20, recipes: 3 },
+  },
+];
+export const WORLD_BY_ID = Object.fromEntries(WORLDS.map((w) => [w.id, w]));
