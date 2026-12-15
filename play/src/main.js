@@ -792,7 +792,7 @@ function viewCol() {
   sort.value = colState.sort;
   sort.onchange = () => { colState.sort = sort.value; render(); };
   const doRecycle = (t) => { const r = game.recycleUpTo(t); if (!r.count) { toast('Rien à recycler (les favoris et les anomalies sont gardés).'); return; } sfx.buy(); toast(`♻ ${fmt(r.count)} pixels recyclés : +${fmt(r.credits)} ◆`); render(); };
-  el.querySelector('#xp0').onclick = () => express([...expressTiers]);
+  el.querySelector('#xp0').onclick = () => (expressList().length ? express(expressList()) : (toast(`🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté : elle se débloque dans la Fusion express.`), go('fuse')));
   el.querySelector('#rc0').onclick = () => doRecycle(0);
   el.querySelector('#rc1').onclick = () => doRecycle(1);
   const pg = el.querySelector('#pgrid');
@@ -854,9 +854,11 @@ function openPixel(x) {
 // =====================================================================
 let fuseSel = [];
 const expressTiers = new Set([0, 1, 2]);
+/** Raretés cochées ET débloquées (déjà fusionnées une fois à la main). */
+const expressList = () => [...expressTiers].filter((t) => game.expressUnlocked(t));
 /** Fusion express : résumé animé, et grande révélation si le meilleur pixel est rare. */
 function express(tiers) {
-  if (!tiers.length) { toast('Coche au moins une rareté.'); return; }
+  if (!tiers.length) { toast(game.s.stats.fusedTiers.length ? 'Coche au moins une rareté débloquée.' : `🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté pour débloquer la Fusion express.`); return; }
   const r = game.fuseAll(tiers);
   if (!r.count) { sfx.fail(); toast(`Rien à fusionner : il faut au moins ${FUSE_COUNT} pixels d'une même rareté cochée (hors favoris et anomalies).`); return; }
   sfx.fuse(); confetti(0.8);
@@ -878,8 +880,11 @@ function viewFuse() {
       <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
       <div class="express panel">
         <div class="grow"><b>⚡ Fusion express</b><p class="small muted">Fusionne d'un coup, par groupes de ${FUSE_COUNT}, tous les pixels des raretés cochées (hors favoris et anomalies), en cascade.</p>
-          <div class="express-tiers">${[0, 1, 2, 3, 4].map((t) => `<label class="switch" data-r="${RARITIES[t].id}"><input type="checkbox" value="${t}" ${expressTiers.has(t) ? 'checked' : ''}> <span class="rtxt">${RARITIES[t].name}</span> <small>${game.byTier()[t]}</small></label>`).join('')}</div></div>
-        <button class="btn primary big-btn" id="express">⚡ TOUT FUSIONNER</button>
+          <div class="express-tiers">${[0, 1, 2, 3, 4, 5, 6, 7].map((t) => game.expressUnlocked(t)
+            ? `<label class="switch" data-r="${RARITIES[t].id}"><input type="checkbox" value="${t}" ${expressTiers.has(t) ? 'checked' : ''}> <span class="rtxt">${RARITIES[t].name}</span> <small>${game.byTier()[t]}</small></label>`
+            : `<span class="xp-locked" data-r="${RARITIES[t].id}" title="Fais une fusion de ${FUSE_COUNT} ${RARITIES[t].name} pour la débloquer">🔒 <span class="rtxt">${RARITIES[t].name}</span></span>`).join('')}</div>
+          <p class="small muted">🔒 Une rareté se débloque ici dès que tu as fusionné <b>${FUSE_COUNT} pixels de cette rareté</b> à la main, une fois.</p></div>
+        <button class="btn primary big-btn" id="express" ${expressList().length ? '' : 'disabled'}>⚡ TOUT FUSIONNER</button>
       </div>
       <h3>Fusions proposées</h3>
       <div class="suggs" id="suggs"></div>
@@ -890,7 +895,7 @@ function viewFuse() {
     </div>
   </section>`);
   el.querySelectorAll('.express-tiers input').forEach((c) => { c.onchange = () => { if (c.checked) expressTiers.add(+c.value); else expressTiers.delete(+c.value); }; });
-  el.querySelector('#express').onclick = () => express([...expressTiers]);
+  el.querySelector('#express').onclick = () => express(expressList());
   const sg = el.querySelector('#suggs');
   if (!sugg.length) sg.append(h(`<p class="muted small">Aucune fusion proposée pour l'instant : il te faut ${FUSE_COUNT} pixels de la même rareté (hors favoris).</p>`));
   for (const x of sugg) {
@@ -943,7 +948,11 @@ function viewFuse() {
     if (!r.ok) { sfx.fail(); return; }
     fuseSel = [];
     r.result.fused = true;
-    fuseAnim(parents, r.result, () => render());
+    const unlocked = r.result.unlockedExpress;
+    fuseAnim(parents, r.result, () => {
+      render();
+      if (unlocked != null) { expressTiers.add(unlocked); sfx.badge(); toast(`⚡ <b>${RARITIES[unlocked].name}</b> débloqué dans la Fusion express !`, 'gold'); }
+    });
   };
   drawSlots(); drawInv();
   return el;

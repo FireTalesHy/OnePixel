@@ -29,7 +29,7 @@ export function defaultSave() {
     credits: 0, upgrades: {}, uid: 1,
     inv: [], found: Array(RARITIES.length).fill(0), legends: [], anomalies: {}, dailyFound: [], badges: [],
     showcase: Array(10).fill(null),
-    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0, events: 0, crits: 0 },
+    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0, events: 0, crits: 0, fusedTiers: [] },
     pick: 0, event: null,
     level: 1, xp: 0, rolls: 0, combo: 0, lastRoll: 0,
     daily: { day: '', hunt: null, fusion: null },
@@ -57,6 +57,9 @@ export function validateSave(raw) {
   s.pick = Math.min(PICKAXES.length - 1, Math.floor(num(raw.pick)));
   s.event = raw.event && EVENTS.some((e) => e.id === raw.event.id) && Number.isFinite(raw.event.until) ? { id: raw.event.id, until: raw.event.until } : null;
   s.stats = { ...d.stats, ...(raw.stats || {}) };
+  // raretés déjà fusionnées « 4 identiques » : ce sont elles que la Fusion express peut traiter
+  if (!Array.isArray(raw.stats?.fusedTiers)) s.stats.fusedTiers = (Number(s.stats.fusions) > 0 ? [0, 1, 2] : []);
+  s.stats.fusedTiers = [...new Set(s.stats.fusedTiers.filter((t) => Number.isInteger(t) && t >= 0 && t < MAX_TIER))].sort((a, b) => a - b);
   for (const k of Object.keys(d.stats)) if (k !== 'bestId' && !Number.isFinite(s.stats[k])) s.stats[k] = d.stats[k];
   s.settings = { ...d.settings, ...(raw.settings || {}) };
   s.settings.animOff = Array.isArray(s.settings.animOff) ? [...new Set(s.settings.animOff.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
@@ -269,6 +272,11 @@ export class Game {
     const r = this.add({ id, effect, anomaly }, { fusion: true });
     r.upgrade = upgrade;
     this.s.stats.fusions++;
+    const t0 = pxs[0].tier;
+    if (pxs.every((p) => p.tier === t0) && !this.s.stats.fusedTiers.includes(t0)) { // 1re fusion de ce niveau : débloquée en express
+      this.s.stats.fusedTiers = [...this.s.stats.fusedTiers, t0].sort((a, b) => a - b);
+      r.unlockedExpress = t0;
+    }
     const f = this.s.daily.fusion;
     if (f && !f.done) { f.done = true; this.s.credits += FUSION_CHALLENGE_REWARD.credits; this.emit('fusionChallenge', {}); }
     this.addXp(5 + r.tier * 4);
@@ -279,6 +287,8 @@ export class Game {
    * Fusion express : fusionne par groupes de 4 tous les pixels des raretés choisies (hors favoris et anomalies),
    * des plus anciens aux plus récents. En cascade, les pixels créés sont refusionnés s'ils restent dans ces raretés.
    */
+  /** La Fusion express ne traite que les raretés déjà fusionnées au moins une fois à la main (4 identiques). */
+  expressUnlocked(t) { return this.s.stats.fusedTiers.includes(t); }
   fuseAll(tiers = [0, 1, 2], { cascade = true } = {}) {
     const allowed = new Set(tiers), results = [];
     let again = true;

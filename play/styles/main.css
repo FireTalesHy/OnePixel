@@ -791,3 +791,5 @@ html.dark .choice { background: #1d1934; border-color: rgba(255, 255, 255, .12);
 .anim-chip.locked { cursor: not-allowed; opacity: .45; }
 .anim-chip.locked i { background: none; }
 html.dark .anim-chip { background: #1d1934; border-color: rgba(255, 255, 255, .12); color: #fff; }
+.xp-locked { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; border: 1.5px dashed rgba(0, 0, 0, .18); opacity: .55; font-size: 13px; cursor: help; }
+html.dark .xp-locked { border-color: rgba(255, 255, 255, .2); }
