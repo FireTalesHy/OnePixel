@@ -2,7 +2,7 @@
 
 > Un seul pixel peut tout changer.
 
-**▶ Jouer : https://firetaleshy.github.io/onepixel/**
+**▶ Jouer : https://firetaleshy.github.io/OnePixel/**
 
 Un jeu de collection navigateur : génère des pixels, découvre les 700 espèces, fusionne-les, fais-les évoluer et reconstruis cinq mondes numériques. Classement mondial en ligne.
 
