@@ -1,4 +1,5 @@
-// Pioches (la seule source de chance), améliorations de l'atelier, badges, défis du jour.
+import { bigNum } from './rarities.js';
+// Pioches, améliorations de l'atelier, badges, défis du jour.
 /** Chaque pioche multiplie la chance de tous les tirages. On les achète dans l'ordre. */
 export const PICKAXES = [
   { name: 'Pioche en bois', mult: 1, cost: 0, col: ['#a8743a', '#d9a35f', '#6b4520'] },
@@ -31,6 +32,14 @@ export const PICKAXES = [
   { name: 'Pioche éternelle', mult: 2500000000, cost: 45000000000, col: ['#ffffff', '#ffe08a', '#9aa3b8'], glow: '#ffffff', stars: true, rainbow: true },
   { name: 'Pioche infinie', mult: 10000000000, cost: 150000000000, col: ['#2bffd5', '#ffffff', '#000000'], glow: '#2bffd5', stars: true, rainbow: true },
   { name: 'Pioche ONE', mult: 50000000000, cost: 450000000000, col: ['#ffffff', '#ffffff', '#000000'], glow: '#ffffff', stars: true, rainbow: true },
+  { name: 'Pioche paradoxale', mult: 3e11, cost: 1.5e12, col: ['#00e5a0', '#ffffff', '#ff2e63'], glow: '#00e5a0', stars: true, rainbow: false },
+  { name: 'Pioche multiverselle', mult: 2e12, cost: 6.5e12, col: ['#ff8a3d', '#fff35c', '#4d5bff'], glow: '#ff8a3d', stars: true, rainbow: false },
+  { name: 'Pioche du Vide', mult: 2e13, cost: 2.5e13, col: ['#2a0a4a', '#9a6bff', '#000000'], glow: '#9a6bff', stars: true, rainbow: false },
+  { name: 'Pioche quantique', mult: 3e14, cost: 1.0e14, col: ['#4dd8ff', '#ffffff', '#6a00ff'], glow: '#4dd8ff', stars: true, rainbow: true },
+  { name: 'Pioche oméga', mult: 5e15, cost: 5.0e14, col: ['#ffd23f', '#ffffff', '#ff9500'], glow: '#ffd23f', stars: true, rainbow: false },
+  { name: 'Pioche singularité', mult: 1e17, cost: 2.0e15, col: ['#000000', '#ffffff', '#000000'], glow: '#9a6bff', stars: true, rainbow: false },
+  { name: 'Pioche de la Création', mult: 3e18, cost: 2.0e16, col: ['#ffffff', '#fff8d0', '#ffd23f'], glow: '#ffffff', stars: true, rainbow: true },
+  { name: 'Pioche AU-DELÀ', mult: 1e20, cost: 1.0e17, col: ['#ffffff', '#ffffff', '#000000'], glow: '#ffffff', stars: true, rainbow: true },
 ];
 /** Frappe : à chaque tirage, la pioche frappe plus ou moins fort (multiplicateur tiré au hasard). */
 export const STRIKES = [
@@ -52,8 +61,8 @@ export const EVENTS = [
 ];
 export const EVENT_CHECK_SECS = 30, EVENT_CHANCE = 0.14; // toutes les 30 s de jeu, 14 % de chance qu'un événement commence
 /** Pause après un tirage, en millisecondes, selon la rareté : courte jusqu'à Divin, puis de plus en plus longue jusqu'à ONE. */
-export const HOLD_MS = [0, 0, 0, 800, 1300, 2000, 2800, 3800, 5000, 6500, 8200, 10200, 12800, 16000, 20000];
-export const multLabel = (m) => (m < 1e6 ? `×${m.toLocaleString('fr-FR')}` : `×${(m >= 1e9 ? m / 1e9 : m / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${m >= 1e9 ? 'Md' : 'M'}`);
+export const HOLD_MS = [0, 0, 0, 800, 1300, 2000, 2800, 3800, 5000, 6500, 8200, 10200, 12800, 16000, 20000, 24000, 28000, 33000, 40000, 50000];
+export const multLabel = (m) => (m < 1e6 ? `×${m.toLocaleString('fr-FR')}` : `×${bigNum(m)}`);
 
 export const UPGRADES = [
   { id: 'speed', name: 'Vitesse', icon: '⚡', max: 10, base: 40, growth: 1.6, desc: (l) => `Génération en ${(1.2 * Math.pow(0.88, l)).toFixed(2).replace('.', ',')} s` },
@@ -85,9 +94,13 @@ export const BADGES = [
   { id: 'primordial', icon: '🌋', name: 'Aux origines', desc: 'Obtenir un pixel Primordial', test: (s) => s.stats.best >= 12 },
   { id: 'infinite', icon: '♾️', name: 'Sans limite', desc: 'Obtenir un pixel Infini', test: (s) => s.stats.best >= 13 },
   { id: 'one', icon: '☝️', name: 'THE ONE', desc: 'Obtenir le pixel ONE', test: (s) => s.stats.best >= 14 },
+  { id: 'paradox', icon: '🌀', name: 'Ça ne devrait pas exister', desc: 'Obtenir le Paradoxe', test: (s) => s.stats.best >= 15 },
+  { id: 'omega', icon: 'Ω', name: 'Fin de partie ?', desc: 'Obtenir Oméga', test: (s) => s.stats.best >= 18 },
+  { id: 'beyond', icon: '🌌', name: 'Au-delà de tout', desc: 'Obtenir AU-DELÀ', test: (s) => s.stats.best >= 19 },
   { id: 'legend1', icon: '📜', name: 'Première légende', desc: 'Trouver l\'un des 50 pixels légendaires', test: (s) => s.counts.legends >= 1 },
   { id: 'legend10', icon: '🏛️', name: 'Panthéon', desc: '10 des 50 pixels légendaires', test: (s) => s.counts.legends >= 10 },
-  { id: 'legend50', icon: '👑', name: 'Les 50', desc: 'Tous les pixels légendaires', test: (s) => s.counts.legends >= 50 },
+  { id: 'legend50', icon: '👑', name: 'Les 50', desc: '50 pixels légendaires', test: (s) => s.counts.legends >= 50 },
+  { id: 'legend55', icon: '🏆', name: 'Collection absolue', desc: 'Les 55 légendes', test: (s) => s.counts.legends >= 55 },
   { id: 'anomaly', icon: '👁️', name: 'Ça bug ?', desc: 'Trouver une anomalie', test: (s) => s.counts.anomalyTypes >= 1 },
   { id: 'anomaly4', icon: '🧿', name: 'Chasseur d\'anomalies', desc: '4 types d\'anomalies', test: (s) => s.counts.anomalyTypes >= 4 },
   { id: 'anomaly8', icon: '🕳️', name: 'Hors de la matrice', desc: 'Les 8 anomalies', test: (s) => s.counts.anomalyTypes >= 8 },
@@ -102,7 +115,8 @@ export const BADGES = [
   { id: 'pick6', icon: '💎', name: 'Mineur de légende', desc: 'Avoir la Pioche en améthyste', test: (s) => s.pick >= 6 },
   { id: 'pick11', icon: '🌌', name: 'Mineur néon', desc: 'Avoir la Pioche néon', test: (s) => s.pick >= 11 },
   { id: 'pick20', icon: '🕳️', name: 'Horizon des événements', desc: 'Avoir la Pioche trou noir', test: (s) => s.pick >= 20 },
-  { id: 'pick29', icon: '☝️', name: 'Au bout de la mine', desc: 'Avoir la Pioche ONE', test: (s) => s.pick >= 29 },
+  { id: 'pick29', icon: '☝️', name: 'Pioche ONE', desc: 'Avoir la Pioche ONE', test: (s) => s.pick >= 29 },
+  { id: 'pick37', icon: '♾️', name: 'Au bout de la mine', desc: 'Avoir la Pioche AU-DELÀ', test: (s) => s.pick >= 37 },
   { id: 'daily', icon: '📅', name: 'Pixel du jour', desc: 'Trouver un pixel du jour', test: (s) => s.counts.daily >= 1 },
   { id: 'daily7', icon: '🗓️', name: 'Toute la semaine', desc: '7 pixels du jour', test: (s) => s.counts.daily >= 7 },
   { id: 'hunt', icon: '🎯', name: 'Chasseur de couleurs', desc: 'Réussir une chasse aux couleurs', test: (s) => s.stats.hunts >= 1 },

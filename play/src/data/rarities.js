@@ -1,4 +1,4 @@
-// Les 15 raretés. odds = 1 chance sur N avec la pioche de départ (×1). value = crédits gagnés à la génération.
+// Les 20 raretés. odds = 1 chance sur N avec la pioche de départ (×1). value = crédits gagnés à la génération.
 // Rééquilibrage : Mythique 1/15 000, Divin 1/100 000, Transcendant 1/750 000, puis ×10 par rareté jusqu'à ONE (1 sur 10 000 milliards).
 export const RARITIES = [
   { id: 'common', name: 'Commun', odds: 2, color: '#c3cbd9', grad: ['#eef1f7', '#a3adc0', '#7d879b'], value: 1 },
@@ -16,6 +16,12 @@ export const RARITIES = [
   { id: 'primordial', name: 'Primordial', odds: 7.5e10, color: '#ff6a2b', grad: ['#200000', '#a3120a', '#ff6a2b', '#ffd08a', '#a3120a', '#200000'], value: 3.5e9 },
   { id: 'infinite', name: 'Infini', odds: 7.5e11, color: '#2bffd5', grad: ['#000000', '#0b3b3a', '#2bffd5', '#e8fffb', '#2bffd5', '#000000'], value: 2.5e10 },
   { id: 'one', name: 'ONE', odds: 1e13, color: '#ffffff', grad: ['#000000', '#ff4d6d', '#fff35c', '#4dd8ff', '#ffffff', '#ff4dd8', '#000000'], value: 3e11 },
+  // au-delà de ONE : cinq raretés absolues, un seul pixel chacune
+  { id: 'paradox', name: 'Paradoxe', odds: 1e15, color: '#00e5a0', grad: ['#ff2e63', '#00e5a0', '#ffffff', '#00e5a0', '#ff2e63'], value: 4e12 },
+  { id: 'multiverse', name: 'Multivers', odds: 1e17, color: '#ff8a3d', grad: ['#4d5bff', '#ff5ce1', '#ff8a3d', '#fff35c', '#4dd8ff', '#4d5bff'], value: 6e13 },
+  { id: 'void', name: 'Néant Absolu', odds: 1e19, color: '#9a6bff', grad: ['#000000', '#2a0a4a', '#9a6bff', '#000000', '#9a6bff', '#000000'], value: 1e15 },
+  { id: 'omega', name: 'OMÉGA', odds: 1e21, color: '#ffd23f', grad: ['#ffffff', '#ffd23f', '#ff9500', '#ffffff', '#ffd23f', '#ffffff'], value: 2e16 },
+  { id: 'beyond', name: 'AU-DELÀ', odds: 1e24, color: '#ffffff', grad: ['#ff0040', '#ff9500', '#ffee00', '#00ff88', '#00c8ff', '#6a00ff', '#ff00d4', '#ff0040'], value: 5e17 },
 ];
 export const MAX_TIER = RARITIES.length - 1;
 export const RARITY_BY_ID = Object.fromEntries(RARITIES.map((r, i) => [r.id, { ...r, tier: i }]));
@@ -32,7 +38,8 @@ export function gradAt(id, t) {
 export function bigNum(n) {
   n = Math.round(n);
   if (n < 1e6) return n.toLocaleString('fr-FR');
-  const u = [[1e12, ' T'], [1e9, ' Md'], [1e6, ' M']].find(([v]) => n >= v);
+  if (n >= 1e27) return n.toExponential(1).replace('.', ',');
+  const u = [[1e24, ' Sp'], [1e21, ' Sx'], [1e18, ' Qi'], [1e15, ' Qa'], [1e12, ' T'], [1e9, ' Md'], [1e6, ' M']].find(([v]) => n >= v);
   const x = n / u[0];
   return `${x >= 100 ? Math.round(x).toLocaleString('fr-FR') : x.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}${u[1]}`;
 }

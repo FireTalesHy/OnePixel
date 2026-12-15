@@ -102,10 +102,10 @@ test('fusions proposées : rareté la plus haute d\'abord', () => {
   assert.ok(g.canFuse(s[0].uids));
 });
 
-test('15 raretés : identifiants, pixels et chances jusqu\'à ONE', () => {
-  assert.equal(RARITIES.length, 15); assert.equal(MAX_TIER, 14);
+test('20 raretés : identifiants, pixels et chances jusqu\'à AU-DELÀ', () => {
+  assert.equal(RARITIES.length, 20); assert.equal(MAX_TIER, 19);
   for (let t = 0; t <= MAX_TIER; t++) { const id = pixelId(t, 42); assert.equal(parseId(id).tier, t); assert.ok(genesOf(id).name.length > 2); }
-  assert.equal(parseId('p15-abc'), null);
+  assert.equal(parseId('p25-abc'), null);
   for (let i = 1; i < RARITIES.length; i++) { assert.ok(RARITIES[i].odds > RARITIES[i - 1].odds); assert.ok(RARITIES[i].value > RARITIES[i - 1].value); }
   for (let i = 1; i < PICKAXES.length; i++) { assert.ok(PICKAXES[i].mult > PICKAXES[i - 1].mult); assert.ok(PICKAXES[i].cost > PICKAXES[i - 1].cost, PICKAXES[i].name); }
   const g = game(9); g.s.pick = PICKAXES.length - 1; let top = 0;
@@ -179,20 +179,20 @@ test('résumé public compatible avec le serveur', () => {
   assert.match(s.bestId, /^[a-z0-9_-]{3,48}$/);
   assert.equal(s.showcase.length, 10);
   assert.equal(weekKey(new Date(2026, 11, 15)), '2026-W51');
-  assert.equal(RARITIES.length, 15);
+  assert.equal(RARITIES.length, 20);
 });
 
-test('les 50 pixels les plus rares sont fixes, nommés et toujours identiques', () => {
-  assert.equal(LEGENDS.length, 50);
-  assert.equal(new Set(LEGENDS.map((l) => l.name)).size, 50);
-  assert.equal(LEGENDS[0].name, 'ONE'); assert.equal(LEGENDS[0].tier, 14);
-  for (let i = 1; i < 50; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
+test('les 55 pixels les plus rares sont fixes, nommés et toujours identiques', () => {
+  assert.equal(LEGENDS.length, 55);
+  assert.equal(new Set(LEGENDS.map((l) => l.name)).size, 55);
+  assert.equal(LEGENDS[0].name, 'Au-delà'); assert.equal(LEGENDS[0].tier, 19); assert.equal(LEGENDS[5].name, 'ONE');
+  for (let i = 1; i < 55; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
   for (const l of LEGENDS) { const g = genesOf(legendId(l)); assert.equal(g.name, l.name); assert.equal(g.legend, l); }
   const g = game(9); g.s.pick = 29; const got = new Set();
   for (let i = 0; i < 3000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (p.tier >= 8) { assert.ok(genesOf(r.id).legend, 'au-dessus de Transcendant : une légende'); got.add(r.id); } }
   assert.ok(got.size > 5);
-  const r = g.add({ id: legendId(LEGENDS[10]), effect: 'none', anomaly: '' });
-  assert.ok(r.newLegend && r.isNew); assert.ok(!g.add({ id: legendId(LEGENDS[10]), effect: 'none', anomaly: '' }).newLegend);
+  const r = g.add({ id: legendId(LEGENDS[20]), effect: 'none', anomaly: '' });
+  assert.ok(r.newLegend && r.isNew); assert.ok(!g.add({ id: legendId(LEGENDS[20]), effect: 'none', anomaly: '' }).newLegend);
   assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).legends, g.s.legends);
 });
 

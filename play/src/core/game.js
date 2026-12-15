@@ -145,6 +145,7 @@ export class Game {
     else {
       let tier = 0;
       for (let i = RARITIES.length - 1; i >= 1; i--) if (this.rng() < L / RARITIES[i].odds) { tier = i; break; }
+      if (this.forceTier != null) { tier = this.forceTier; this.forceTier = null; } // pour les démos et les vidéos
       if (tier >= LEGEND_MIN_TIER) { const l = legendsOfTier(tier); id = legendId(l[Math.floor(this.rng() * l.length)]); }
       else id = pixelId(tier, randomSeed(this.rng));
     }
@@ -200,7 +201,8 @@ export class Game {
     s.lastRoll = t;
     if (s.combo > s.stats.bestCombo) s.stats.bestCombo = s.combo;
     s.rolls++;
-    const strike = this.pickWeighted(STRIKES);
+    const strike = this.forceStrike ? STRIKES.find((x) => x.mult === this.forceStrike) || STRIKES[0] : this.pickWeighted(STRIKES);
+    this.forceStrike = 0;
     this.strike = strike.mult;
     const total = this.luck();
     const out = [this.add(this.rollOne())];

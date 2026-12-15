@@ -52,6 +52,15 @@ export class FX {
     this.emitters.push({ t: 0, dur, rate, acc: 0, fn: () => { const a = rnd(0, TAU), v = rnd(1, 3); this.add({ k: 'streak', x: this.cx, y: this.cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, acc: 1.07, life: 1.6, c: pick(colors) }); } });
     this.start(); return this;
   }
+  /** Implosion : des particules venues des bords sont aspirées vers le centre (trou noir). */
+  implode({ x = this.cx, y = this.cy, n = 160, colors = ['#fff'], life = 1.2, delay = 0 } = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, TAU), d = rnd(Math.max(this.W, this.H) * 0.45, Math.max(this.W, this.H) * 0.8), sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d;
+      const t = life * rnd(0.6, 1), f = 1 / (t * 60);
+      this.add({ k: 'p', x: sx, y: sy, vx: (x - sx) * f, vy: (y - sy) * f, s: rnd(2, 5), life: t, c: pick(colors), g: 0, drag: 1.012, shape: 'sq', spin: 0, rot: 0, glow: true, delay: delay + rnd(0, 0.3) });
+    }
+    return this;
+  }
   glitch({ life = 0.8, delay = 0 } = {}) { return this.add({ k: 'glitch', life, delay }); }
   /** Feux d'artifice répétés pendant `dur` secondes. */
   fireworks({ dur = 3, every = 0.45, colors = ['#fff'] } = {}) {

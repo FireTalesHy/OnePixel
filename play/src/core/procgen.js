@@ -33,7 +33,7 @@ export const hsl = (h, s, l, a = 1) => `hsla(${((h % 360) + 360) % 360},${Math.m
 const SYL_A = ['zo', 'kri', 've', 'nyx', 'ae', 'lu', 'qua', 'pi', 'bo', 'ta', 'sy', 'o', 'ri', 'xa', 'mi', 'dra', 'el', 'fu', 'ka', 'no', 'sel', 'tho', 'ul', 'vy', 'ze', 'ga', 'io', 'ma', 'pra', 'shi'];
 const SYL_B = ['', '', '', '', 'r', 'l', 'n', 's', 'th', 'v', 'x', 'm', 'k', 'z'];
 const SYL_C = ['ak', 'el', 'ion', 'ys', 'ar', 'o', 'ix', 'um', 'a', 'ae', 'is', 'or', 'en', 'yx', 'al', 'ii'];
-const TITLES = [[], [], [], [], ['Grand', 'Noble'], ['Ancestral', 'Royal', 'Sombre'], ['Prime', 'Éternel', 'Saint'], ['Ω', '∞', 'Origine'], ['Nuée', 'Aube', 'Zénith'], ['Astre', 'Orbite', 'Étoile'], ['Nébuleuse', 'Galaxie', 'Cosmos'], ['Éon', 'Toujours', 'Sablier'], ['Genèse', 'Magma', 'Avant'], ['Infini', 'Abîme', 'Boucle'], ['ONE', 'THE ONE', 'UN']];
+const TITLES = [[], [], [], [], ['Grand', 'Noble'], ['Ancestral', 'Royal', 'Sombre'], ['Prime', 'Éternel', 'Saint'], ['Ω', '∞', 'Origine'], ['Nuée', 'Aube', 'Zénith'], ['Astre', 'Orbite', 'Étoile'], ['Nébuleuse', 'Galaxie', 'Cosmos'], ['Éon', 'Toujours', 'Sablier'], ['Genèse', 'Magma', 'Avant'], ['Infini', 'Abîme', 'Boucle'], ['ONE', 'THE ONE', 'UN'], ['Paradoxe'], ['Multivers'], ['Néant'], ['Oméga'], ['Au-delà']];
 function makeName(rng, tier, hue) {
   const n = rng() < 0.6 ? 2 : 3;
   let w = '';
@@ -47,7 +47,7 @@ function makeName(rng, tier, hue) {
 }
 
 // ---------- silhouette ----------
-const GRID = [10, 10, 12, 12, 14, 14, 16, 16, 16, 18, 18, 20, 20, 22, 24];
+const GRID = [10, 10, 12, 12, 14, 14, 16, 16, 16, 18, 18, 20, 20, 22, 24, 24, 26, 26, 28, 30];
 function makeMask(rng, G, tierRaw) {
   const tier = Math.min(tierRaw, 8);
   const c = (G - 1) / 2, m = new Uint8Array(G * G);
@@ -162,8 +162,10 @@ function makePalette(rng, tier, hue) {
   if (tier === 6) { for (const p of pal) { p[1] *= 0.55; p[2] = 55 + p[2] * 0.45; } pal.push([48, 100, 85]); } // pâle et lumineux
   // au-delà de Transcendant : palettes signatures, la teinte du pixel ne fait que les nuancer
   const SIG = { 8: [[195, 90, 70], [190, 100, 85], [200, 60, 95]], 9: [[232, 80, 25], [235, 100, 60], [230, 100, 82]], 10: [[285, 90, 30], [300, 100, 62], [320, 100, 80]],
-    11: [[220, 12, 55], [0, 0, 92], [45, 100, 72]], 12: [[0, 100, 12], [5, 90, 35], [20, 100, 55], [40, 100, 75]], 13: [[175, 60, 6], [170, 100, 30], [168, 100, 58], [165, 100, 90]], 14: [[0, 0, 4], [0, 0, 98], [hue, 100, 60]] };
-  if (SIG[tier]) { const sh = (hue % 40) - 20; return SIG[tier].map(([a, b, c]) => [a + sh * (tier === 14 ? 0 : 0.4), b, c]).concat(pal.slice(-1)).sort((a, b) => a[2] - b[2]); }
+    11: [[220, 12, 55], [0, 0, 92], [45, 100, 72]], 12: [[0, 100, 12], [5, 90, 35], [20, 100, 55], [40, 100, 75]], 13: [[175, 60, 6], [170, 100, 30], [168, 100, 58], [165, 100, 90]], 14: [[0, 0, 4], [0, 0, 98], [hue, 100, 60]],
+    15: [[340, 100, 45], [160, 100, 45], [0, 0, 96], [160, 100, 75]], 16: [[230, 100, 55], [310, 100, 65], [25, 100, 60], [55, 100, 70], [195, 100, 65]],
+    17: [[0, 0, 2], [270, 80, 12], [265, 100, 60], [270, 100, 85]], 18: [[40, 100, 50], [45, 100, 70], [50, 100, 88], [0, 0, 100]], 19: [[0, 100, 55], [120, 100, 55], [240, 100, 60], [0, 0, 100]] };
+  if (SIG[tier]) { const sh = (hue % 40) - 20; return SIG[tier].map(([a, b, c]) => [a + sh * (tier >= 14 ? 0 : 0.4), b, c]).concat(pal.slice(-1)).sort((a, b) => a[2] - b[2]); }
   pal.sort((a, b) => a[2] - b[2]);
   return pal;
 }

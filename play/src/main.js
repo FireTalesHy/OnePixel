@@ -7,6 +7,7 @@ import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
 import * as online from './online.js';
+import * as account from './account.js';
 
 const KEY = 'onepixel-save-v1';
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -23,10 +24,20 @@ const game = new Game(validateSave(raw));
 const S = game.s;
 online.ensureIdentity(S);
 sound.on = S.settings.sound;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* stockage plein ou privé */ } };
+let reloading = false, lastSaved = '';
+const save = () => {
+  if (reloading) return; // on remplace la sauvegarde par celle du compte : ne pas l'écraser
+  const j = JSON.stringify(S);
+  try { localStorage.setItem(KEY, j); } catch { /* stockage plein ou privé */ }
+  const f = fingerprint();
+  if (f !== lastSaved) { if (lastSaved) cloudDirty(); lastSaved = f; }
+};
+// ce qui compte comme une vraie progression (le temps de jeu qui défile seul ne déclenche pas d'envoi)
+const fingerprint = () => JSON.stringify({ ...S, stats: { ...S.stats, playtime: 0 } });
 setInterval(save, 5000);
 addEventListener('visibilitychange', () => document.hidden && save());
-addEventListener('pagehide', save);
+addEventListener('pagehide', () => { save(); cloudFlush(true); });
+addEventListener('visibilitychange', () => { if (document.hidden) cloudFlush(true); });
 setInterval(() => { if (!document.hidden) S.stats.playtime += 1; }, 1000);
 
 const rarityTag = (rid) => `<span class="rar" data-r="${rid}">${RARITY_BY_ID[rid].name}</span>`;
@@ -37,7 +48,7 @@ function rbx(text, rid, cls = '') {
   const L = [...text], n = L.length;
   return `<div class="rbx ${cls}" data-r="${rid}">${L.map((c, i) => `<span class="rl" style="--i:${i};color:${gradAt(rid, n > 1 ? i / (n - 1) : 0.5)}" data-c="${c === ' ' ? '\u00a0' : esc(c)}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</div>`;
 }
-const titleSize = (tier) => Math.round(30 + tier * 3.2);
+const titleSize = (tier) => Math.round(Math.min(78, 30 + tier * 3.2));
 const nameOf = (id, anomaly) => (anomaly === 'unreadable' ? scramble(genesOf(id).name) : genesOf(id).name);
 
 // ---------- interface commune ----------
@@ -289,7 +300,7 @@ function render() {
 // =====================================================================
 // GÉNÉRATEUR : le pixel au centre, le bouton dessous ; en dessous, les chances et les défis
 // =====================================================================
-let busy = false, autoTimer = 0, lastResults = [];
+let busy = false, autoTimer = 0, lastResults = [], holdScale = 1;
 // le pixel, le titre et le bouton tiennent dans l'écran, au-dessus de la barre d'onglets
 const BIG = () => Math.round(Math.max(150, Math.min(380, innerWidth * 0.68, innerHeight - 470)));
 function viewGen() {
@@ -375,10 +386,10 @@ function showResults(res, fresh = true) {
   big.append(c, bigPick());
   info.dataset.r = top.rarity;
   info.innerHTML = `<div class="rar-title ${fresh ? 'slam' : ''}" style="--fs:${titleSize(top.tier)}px">${rbx(R.name.toUpperCase(), top.rarity, top.tier >= 5 ? 'hot' : '')}</div>
-    <div class="nm-small">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / 50</span> ` : ''}${esc(nameOf(top.id, top.anomaly))}</div>
+    <div class="nm-small">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / ${LEGENDS.length}</span> ` : ''}${esc(nameOf(top.id, top.anomaly))}</div>
     <div class="tags"><span class="odds-chip">${top.tier ? `1 chance sur ${fmt(R.odds)}` : '1 chance sur 2'}</span>${top.effect !== 'none' ? `<span class="tag">${EFFECT_BY_ID[top.effect].name}</span>` : ''}${top.anomaly ? `<span class="tag anom">⚠ ${ANOMALY_BY_ID[top.anomaly].name}</span>` : ''}${top.daily ? '<span class="tag gold">📅 Pixel du jour</span>' : ''}</div>`;
   if (fresh && top.isNew) {
-    const sig = h(`<div class="newsig"><div style="--fs:${Math.round(BIG() * 0.17)}px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${top.newLegend ? `Légende découverte · ${S.legends.length} / 50` : `Premier pixel ${R.name}`}</span></div>`);
+    const sig = h(`<div class="newsig"><div style="--fs:${Math.round(BIG() * 0.17)}px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${top.newLegend ? `Légende découverte · ${S.legends.length} / ${LEGENDS.length}` : `Premier pixel ${R.name}`}</span></div>`);
     big.append(sig);
   }
   for (const r of res) {
@@ -390,7 +401,7 @@ function showResults(res, fresh = true) {
 }
 
 // ---------- tirage animé : des pixels au hasard défilent au centre puis ralentissent ----------
-const FILLER_W = [40, 26, 15, 9, 5, 3, 1.2, 0.8, 0.5, 0.35, 0.25, 0.15, 0.1, 0.06, 0.04];
+const FILLER_W = [40, 26, 15, 9, 5, 3, 1.2, 0.8, 0.5, 0.35, 0.25, 0.15, 0.1, 0.06, 0.04, 0.03, 0.02, 0.015, 0.01, 0.008];
 function fillerId() {
   let r = Math.random() * FILLER_W.reduce((a, b) => a + b, 0), t = 0;
   while ((r -= FILLER_W[t]) > 0 && t < MAX_TIER) t++;
@@ -515,7 +526,7 @@ function doGenerate() {
     pickMeter(); release();
     const big = top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew);
     // pause pour savourer : courte jusqu'à Divin, puis de plus en plus longue (jusqu'à 20 s pour ONE)
-    const hold = (HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0);
+    const hold = ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale;
     if (big) setTimeout(() => reveal(top, hold), top.tier >= 4 ? 250 : 120);
     else if (hold) holdUI(hold);
     setTimeout(() => {
@@ -591,6 +602,14 @@ function reveal(r, hold = 0) {
   const from = Math.min(1, r.tier), steps = [];
   for (let t = from; t <= r.tier; t++) steps.push(t);
   let at = 250;
+  if (r.tier >= 15) { // la réalité se fissure avant même la montée
+    const ov = $('#reveal');
+    ov.classList.add('rupture');
+    st.timers.push(setTimeout(() => { label.innerHTML = `<div class="rar-title" style="--fs:30px">${rbx('⚠ LA RÉALITÉ SE FISSURE ⚠', 'primordial', 'hot')}</div>`; fx.glitch({ life: 1.6 }); fx.shake(18); sfx.boom(8); }, 200));
+    for (let k = 0; k < 6; k++) st.timers.push(setTimeout(() => { fx.bolt({ x1: Math.random() * fx.W, y1: 0, x2: Math.random() * fx.W, y2: fx.H, color: k % 2 ? '#fff' : RARITIES[r.tier].color, width: 4 }); sfx.step(k + 8); }, 400 + k * 260));
+    st.timers.push(setTimeout(() => ov.classList.remove('rupture'), 2200));
+    at = 2300;
+  }
   steps.forEach((t, i) => {
     const last = i === steps.length - 1;
     if (t >= 5 && !last) at += 120;
@@ -602,9 +621,10 @@ function reveal(r, hold = 0) {
       label.classList.remove('bump'); void label.offsetWidth; label.classList.add('bump');
       fx.ring({ color: TIER_COLORS[t], r1: 120 + t * 25, width: 5, life: 0.5 }).burst({ n: 14 + t * 6, colors: [...TIER_PALETTES[t], '#fff'], speed: [1, 3 + t], size: [2, 4] });
       if (t >= 3) fx.shake(2 + t);
+      if (t >= 15) { fx.flash({ color: RARITIES[t].color, alpha: 0.5, life: 0.4 }); fx.implode({ n: 60, colors: TIER_PALETTES[t], life: 0.6 }); }
       sfx.step(t);
     }, at));
-    at += Math.max(170, 420 - steps.length * 25);
+    at += t >= 15 ? 900 : Math.max(150, 420 - steps.length * 22);
   });
   if (isAnom) st.timers.push(setTimeout(() => { fx.glitch({ life: 0.6 }); label.textContent = 'ERR0R…'; }, at - 100));
   st.timers.push(setTimeout(() => burstReveal(r, box), at + 120));
@@ -621,8 +641,8 @@ function burstReveal(r, box) {
   const fx = overlayFX, px = genesOf(r.id), R = RARITY_BY_ID[r.rarity], tier = r.tier;
   const isAnom = r.anomaly && tier < 4;
   const col = isAnom ? '#ff6bd5' : TIER_COLORS[tier];
-  box.innerHTML = `<div class="rar-title big-title" style="--fs:${Math.round(44 + tier * 3)}px">${rbx(isAnom ? 'ANOMALIE' : R.name.toUpperCase(), isAnom ? 'mythic' : r.rarity, 'hot')}</div>${r.isNew ? `<div class="newsig inline"><div style="--fs:34px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${r.newLegend ? `Légende découverte · ${S.legends.length} / 50` : `Premier pixel ${R.name}`}</span></div>` : ''}<div class="px-holder"></div>
-    <div class="pname">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / 50</span> ` : ''}${esc(nameOf(r.id, r.anomaly))}${r.anomaly ? ` <span class="tag">⚠ ${ANOMALY_BY_ID[r.anomaly].name}</span>` : ''}${r.effect && r.effect !== 'none' ? ` <span class="tag">${EFFECT_BY_ID[r.effect].name}</span>` : ''}</div>
+  box.innerHTML = `<div class="rar-title big-title" style="--fs:${Math.round(44 + tier * 3)}px">${rbx(isAnom ? 'ANOMALIE' : R.name.toUpperCase(), isAnom ? 'mythic' : r.rarity, 'hot')}</div>${r.isNew ? `<div class="newsig inline"><div style="--fs:34px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${r.newLegend ? `Légende découverte · ${S.legends.length} / ${LEGENDS.length}` : `Premier pixel ${R.name}`}</span></div>` : ''}<div class="px-holder"></div>
+    <div class="pname">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / ${LEGENDS.length}</span> ` : ''}${esc(nameOf(r.id, r.anomaly))}${r.anomaly ? ` <span class="tag">⚠ ${ANOMALY_BY_ID[r.anomaly].name}</span>` : ''}${r.effect && r.effect !== 'none' ? ` <span class="tag">${EFFECT_BY_ID[r.effect].name}</span>` : ''}</div>
     <div class="odds-l">${r.fused ? 'Né d\'une fusion' : tier >= 1 ? `1 chance sur ${fmt(R.odds)}` : ''}</div>
     <div class="hint-wrap"><div class="hold-bar"><i style="animation-duration:${st.hold}ms"></i></div><div class="muted small hint">${st.hold > 500 ? 'Savoure le moment…' : 'Touchez pour continuer'}</div></div>`;
   if (st.hold > 500) setTimeout(() => { const hEl = box.querySelector('.hint'); if (hEl) hEl.textContent = 'Touchez pour continuer'; box.querySelector('.hint-wrap')?.classList.add('ready'); }, st.hold);
@@ -661,6 +681,7 @@ function burstReveal(r, box) {
     if (tier === 14) fx.rays({ rainbow: true, n: 36, len: 1400, life: 7, spin: 0.6 });
     fx.shake(24 + (tier - 8) * 3);
   }
+  if (tier >= 15) absoluteFx(tier, fx, box);
   if (tier === 7) {
     fx.warp({ dur: 4.5, rate: 160 });
     fx.glitch({ life: 1 }); fx.flash({ color: '#7cf7ff', alpha: 0.8, life: 0.8, delay: 0.3 });
@@ -669,12 +690,39 @@ function burstReveal(r, box) {
     fx.shake(30);
   }
 }
+/** Les cinq raretés absolues : chacune a sa mise en scène. */
+function absoluteFx(tier, fx, box) {
+  const ov = $('#reveal'), pal = TIER_PALETTES[tier];
+  ov.classList.add(`abs-${RARITIES[tier].id}`);
+  const later = (ms, f) => revealState?.timers.push(setTimeout(f, ms));
+  // pour toutes : aspiration, explosion blanche, tempête d'anneaux, éclairs partout
+  fx.implode({ n: 260, colors: pal, life: 0.9 });
+  later(900, () => { fx.flash({ color: '#fff', alpha: 1, life: 1.4 }); fx.burst({ n: 500, colors: [...pal, '#fff'], speed: [4, 22], size: [2, 8], shape: 'star', glow: true, life: [1, 2.6] }); fx.shake(40); sfx.boom(14); });
+  for (let k = 0; k < 24; k++) later(1000 + k * 160, () => fx.ring({ color: pal[k % pal.length], r1: 900, width: 10, life: 1.2 }));
+  for (let k = 0; k < 18; k++) later(1200 + k * 220, () => fx.bolt({ x1: Math.random() * fx.W, y1: 0, x2: Math.random() * fx.W, y2: fx.H, color: pal[k % pal.length], width: 3 + (k % 3) }));
+  later(1000, () => { fx.warp({ dur: 8, rate: 260, colors: pal }); fx.fireworks({ dur: 9, every: 0.14, colors: pal }); fx.rays({ rainbow: tier !== 17, color: pal[2], n: 40, len: 1600, life: 9, spin: tier === 15 ? -0.9 : 0.7 }); });
+  // mises en scène propres
+  if (tier === 15) for (let k = 0; k < 8; k++) later(1400 + k * 700, () => { ov.classList.toggle('flipped'); fx.glitch({ life: 0.5 }); }); // le Paradoxe : le monde se retourne
+  if (tier === 16) { // le Multivers : des copies du pixel partout
+    later(1300, () => {
+      const holder = box.querySelector('.px-holder');
+      for (let k = 0; k < 10; k++) { const c = holder.firstChild.cloneNode(false); const ctx = c.getContext('2d'); ctx.drawImage(holder.firstChild, 0, 0); c.className = `clone c${k}`; c.style.setProperty('--k', k); holder.append(c); }
+    });
+  }
+  if (tier === 17) { for (let k = 0; k < 5; k++) later(1500 + k * 1200, () => fx.implode({ n: 200, colors: ['#000', '#9a6bff', '#fff'], life: 1 })); } // le Néant : il avale tout, encore et encore
+  if (tier === 18) { later(1100, () => box.append(h('<div class="omega-glyph">Ω</div>'))); for (let k = 0; k < 6; k++) later(1500 + k * 900, () => fx.rain({ dur: 0.8, rate: 140, colors: ['#ffd23f', '#fff', '#ff9500'], shape: 'coin', size: [5, 9] })); }
+  if (tier === 19) { // AU-DELÀ : tout à la fois, et l'univers change de couleur
+    later(1100, () => box.append(h('<div class="omega-glyph beyond">∞</div>')));
+    for (let k = 0; k < 10; k++) later(1500 + k * 600, () => { ov.classList.toggle('flipped'); fx.implode({ n: 120, colors: pal, life: 0.7 }); fx.glitch({ life: 0.4 }); });
+  }
+}
 function closeReveal() {
   const st = revealState;
   if (st) { st.timers.forEach(clearTimeout); cancelAnimationFrame(st.raf); }
   revealState = null;
   overlayFX?.stop();
   $('#reveal').hidden = true; $('#reveal').innerHTML = ''; $('#reveal').onclick = null;
+  $('#reveal').className = '';
   const f = onRevealClose; onRevealClose = null;
   f?.();
   scheduleAuto();
@@ -689,7 +737,7 @@ function viewCol() {
   const el = h(`<section>
     <div class="row"><div class="grow"><h2>Collection</h2><p class="muted">${S.inv.length} / ${cap} places · ${fmt(S.stats.gens)} pixels générés depuis le début</p><div class="bar" style="max-width:420px;margin-top:6px"><i style="width:${(S.inv.length / cap) * 100}%"></i></div></div>
       <div class="row"><button class="btn primary" id="xp0">⚡ Fusion express</button><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
-    <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les 50 légendes</b> <span class="muted small">· ${S.legends.length} / 50 découvertes · les 50 pixels les plus rares du jeu, uniques et toujours identiques</span></summary><div class="pgrid" id="pgrid"></div></details>
+    <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les ${LEGENDS.length} légendes</b> <span class="muted small">· ${S.legends.length} / ${LEGENDS.length} découvertes · les pixels les plus rares du jeu, uniques et toujours identiques</span></summary><div class="pgrid" id="pgrid"></div></details>
     <div class="filters" id="rf"></div>
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
     <div class="grid" id="grid"></div>
@@ -981,6 +1029,7 @@ function viewProfile() {
     <div class="showcase" style="margin-top:8px"></div>
     <h3>Badges</h3><div class="badges"></div>
   </section>`);
+  el.prepend(accountCard());
   if (best) el.querySelector('.best').append(pixelCanvas(it(best.id), 96, { animate: true }));
   const nm = el.querySelector('#name');
   nm.onchange = () => { S.name = nm.value.trim().slice(0, 20) || 'Explorateur'; nm.value = S.name; save(); toast('Pseudo enregistré.'); };
@@ -1068,4 +1117,145 @@ setInterval(() => { syncProfile().catch(() => {}); }, 120000);
 if (migrated) toast('✨ Nouvelle version : pixels infinis, 15 raretés et des pioches pour la chance ! Ta collection repart de zéro ; tu gardes tes crédits (améliorations de chance remboursées), ton niveau et tes autres améliorations.', 'gold');
 else if (!S.stats.gens) toast('Bienvenue ! Appuie sur <b>GÉNÉRER</b> : chaque pixel est unique, et il en existe une infinité.');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__onepixel = { game, render, go, reveal, doGenerate, celebrate, banner };
+window.__onepixel = { game, render, go, reveal, doGenerate, celebrate, banner, express, setHoldScale: (x) => { holdScale = x; } };
+
+// ---------- thème clair / sombre (bouton soleil / lune, gardé dans le navigateur) ----------
+(() => {
+  const btn = document.getElementById('btn-theme');
+  if (!btn) return;
+  const sync = () => { const d = document.documentElement.classList.contains('dark'); btn.setAttribute('aria-label', d ? 'Passer au thème clair' : 'Passer au thème sombre'); btn.setAttribute('aria-pressed', d); };
+  btn.onclick = () => {
+    const d = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('onepixel-theme', d ? 'dark' : 'light'); } catch { /* navigation privée */ }
+    btn.classList.remove('spin'); void btn.offsetWidth; btn.classList.add('spin');
+    sync();
+  };
+  sync();
+})();
+
+
+// ---------- compte : sauvegarde en ligne (compte GameBank) ----------
+const ICON_USER = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path fill="currentColor" d="M3.5 21a8.5 8.5 0 0 1 17 0z"/></svg>';
+let cloudTimer = 0, cloudBusy = false, cloudState = { at: 0, msg: '' };
+function cloudDirty() {
+  if (!account.current()) return;
+  account.markDirty();
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => cloudFlush(), 20000); // regroupe les changements : un envoi toutes les 20 s au plus
+}
+async function cloudFlush(keepalive = false) {
+  if (!account.current() || cloudBusy || reloading) return;
+  clearTimeout(cloudTimer);
+  cloudBusy = true;
+  try {
+    const r = await account.push(S, undefined, { keepalive });
+    if (r.kind === 'pushed') { cloudState = { at: r.at, msg: '' }; accountUI(); }
+    else if (r.kind === 'conflict' && !keepalive) chooseSave(r);
+  } catch (e) { cloudState.msg = e.offline ? 'Hors ligne : envoi dès le retour du réseau.' : e.message; accountUI(); }
+  finally { cloudBusy = false; }
+}
+function applyCloud(saveObj, at) {
+  reloading = true;
+  try { localStorage.setItem(KEY, JSON.stringify(saveObj)); } catch { /* rien */ }
+  if (at) account.adopt(at);
+  toast('☁️ Progression du compte chargée…');
+  setTimeout(() => location.reload(), 600);
+}
+async function cloudSync({ quiet = false } = {}) {
+  if (!account.current()) return;
+  save();
+  try {
+    const r = await account.sync(S);
+    if (r.kind === 'pull') applyCloud(r.save);
+    else if (r.kind === 'conflict') chooseSave(r);
+    else if (r.kind === 'pushed') { cloudState = { at: r.at, msg: '' }; if (!quiet) toast('☁️ Progression sauvegardée dans ton compte.'); }
+    else if (r.kind === 'same' && !quiet) toast('☁️ Tout est à jour.');
+  } catch (e) { cloudState.msg = e.offline ? 'Hors ligne pour l\'instant.' : e.message; if (!quiet) toast(esc(cloudState.msg)); }
+  accountUI();
+}
+const saveSummary = (x) => {
+  const best = Number(x?.stats?.best ?? -1);
+  return `<b>Niveau ${Number(x?.level) || 1}</b><span>${fmt(Number(x?.stats?.gens) || 0)} générations</span><span>${fmt((x?.inv || []).length)} pixels</span><span>${best >= 0 && RARITIES[best] ? `meilleur : ${rarityTag(RARITIES[best].id)}` : 'aucun pixel rare'}</span>`;
+};
+function chooseSave(r) {
+  const el = h(`<div class="acct choose"><h2>☁️ Quelle progression garder ?</h2>
+    <p class="muted small">Ton compte et cet appareil ont chacun une progression différente. Choisis celle que tu gardes : l'autre sera remplacée.</p>
+    <div class="choose-grid">
+      <button class="choice" data-k="cloud"><span class="ch-t">Celle du compte</span>${saveSummary(r.save)}</button>
+      <button class="choice" data-k="local"><span class="ch-t">Celle de cet appareil</span>${saveSummary(S)}</button>
+    </div></div>`);
+  el.querySelector('[data-k=cloud]').onclick = () => { closeModal(); applyCloud(r.save, r.at); };
+  el.querySelector('[data-k=local]').onclick = async () => {
+    closeModal();
+    try { const p = await account.push(S, r.at, { force: true }); cloudState = { at: p.at, msg: '' }; toast('☁️ La progression de cet appareil est maintenant dans ton compte.'); }
+    catch (e) { toast(esc(e.message)); }
+    accountUI();
+  };
+  modal(el);
+}
+function accountUI() {
+  const b = $('#btn-account');
+  if (!b) return;
+  const u = account.current();
+  b.classList.toggle('on', !!u);
+  b.innerHTML = u ? `<span class="acct-ini">${esc((u.name || u.email).trim().charAt(0).toUpperCase())}</span>` : ICON_USER;
+  b.title = u ? `Connecté : ${u.name || u.email}` : 'Se connecter pour sauvegarder sa progression';
+  b.setAttribute('aria-label', b.title);
+  const card = $('#acct-card');
+  if (card) card.replaceWith(accountCard());
+}
+function accountCard() {
+  const u = account.current();
+  const el = h(`<div class="panel acct-card" id="acct-card">
+    <div class="acct-ico">${u ? `<span class="acct-ini big">${esc((u.name || u.email).trim().charAt(0).toUpperCase())}</span>` : '☁️'}</div>
+    <div class="grow">${u
+      ? `<b>Connecté : ${esc(u.name || u.email)}</b><p class="muted small">Ta progression est sauvegardée dans ton compte GameBank${cloudState.at ? ` (dernier envoi à ${new Date(cloudState.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : ''}. Connecte-toi sur un autre appareil pour la retrouver.${cloudState.msg ? ` <br><span class="warn">${esc(cloudState.msg)}</span>` : ''}</p>`
+      : '<b>Garde ta progression</b><p class="muted small">Connecte-toi avec un compte GameBank (gratuit) : tes pixels, ta pioche et ton niveau sont sauvegardés en ligne, et tu les retrouves sur n\'importe quel appareil.</p>'}</div>
+    <div class="row">${u ? '<button class="btn small" data-a="sync">☁️ Synchroniser</button><button class="btn small" data-a="out">Se déconnecter</button>' : '<button class="btn primary" data-a="in">Se connecter</button>'}</div></div>`);
+  el.querySelector('[data-a=in]')?.addEventListener('click', () => openAccount());
+  el.querySelector('[data-a=sync]')?.addEventListener('click', () => cloudSync());
+  el.querySelector('[data-a=out]')?.addEventListener('click', async () => { await cloudFlush(); account.logout(); cloudState = { at: 0, msg: '' }; toast('Déconnecté. Ta progression reste aussi sur cet appareil.'); accountUI(); });
+  return el;
+}
+function openAccount(mode = 'login') {
+  if (account.current()) { modal(h('<div class="acct"><h2>☁️ Mon compte</h2></div>')); $('#modal .acct').append(accountCard()); return; }
+  const reg = mode === 'register';
+  const el = h(`<form class="acct" novalidate><h2>${reg ? 'Créer un compte' : 'Se connecter'}</h2>
+    <p class="muted small">Un compte GameBank, gratuit, pour sauvegarder ta progression ONE PIXEL et la retrouver sur tous tes appareils. Le même compte marche sur la GameBank.</p>
+    ${reg ? '<label>Pseudo<input name="name" maxlength="40" autocomplete="nickname"></label>' : ''}
+    <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="120" required></label>
+    <label>Mot de passe<input name="password" type="password" minlength="8" maxlength="128" autocomplete="${reg ? 'new-password' : 'current-password'}" required>${reg ? '<small class="muted">8 caractères au moins.</small>' : ''}</label>
+    <p class="acct-err" role="alert"></p>
+    <button class="btn primary" type="submit">${reg ? 'Créer mon compte' : 'Se connecter'}</button>
+    <p class="small acct-switch">${reg ? 'Déjà un compte ? <button type="button" class="linkbtn">Se connecter</button>' : 'Pas encore de compte ? <button type="button" class="linkbtn">Créer un compte</button>'}</p></form>`);
+  if (reg) el.querySelector('[name=name]').value = S.name && S.name !== 'Explorateur' ? S.name : '';
+  el.querySelector('.linkbtn').onclick = () => openAccount(reg ? 'login' : 'register');
+  el.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(el), err = el.querySelector('.acct-err'), btn = el.querySelector('[type=submit]');
+    const email = String(f.get('email') || '').trim(), pw = String(f.get('password') || '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.textContent = 'Adresse e-mail invalide.'; return; }
+    if (pw.length < 8) { err.textContent = 'Le mot de passe doit faire au moins 8 caractères.'; return; }
+    btn.disabled = true; err.textContent = '';
+    try {
+      const u = reg ? await account.register(String(f.get('name') || '').trim(), email, pw) : await account.login(email, pw);
+      closeModal(); sfx.badge(); toast(`☁️ Bienvenue <b>${esc(u.name || u.email)}</b> !`, 'gold');
+      accountUI(); cloudSync({ quiet: true });
+    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  };
+  modal(el);
+  setTimeout(() => el.querySelector('input')?.focus(), 50);
+}
+(() => {
+  const theme = $('#btn-theme');
+  if (theme && !$('#btn-account')) {
+    const b = h('<button class="acct-btn" id="btn-account" type="button"></button>');
+    theme.before(b);
+    b.onclick = () => openAccount();
+  }
+  account.onChange(() => accountUI());
+  accountUI();
+  lastSaved = fingerprint();
+  if (account.current()) account.refresh().then(() => cloudSync({ quiet: true }));
+  addEventListener('online', () => { if (account.current()) cloudFlush(); });
+})();

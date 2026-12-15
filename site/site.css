@@ -353,3 +353,47 @@ a { color: var(--red); }
 .final h2 { color: var(--text); }
 .floater { text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; }
 .lead .rtxt, .rtxt[data-r=one] { filter: drop-shadow(0 1px 0 #000) drop-shadow(0 0 1px #000); }
+
+/* ---------- bouton thème : soleil (clair) / lune (sombre), noir et blanc ---------- */
+.theme-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #0b0b0c; background: #fff; color: #0b0b0c; display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; padding: 0;
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .6); transition: background .3s, color .3s, border-color .3s, transform .15s; }
+.theme-btn:hover { transform: scale(1.08); }
+.theme-btn svg { position: absolute; transition: transform .45s cubic-bezier(.2, 1.6, .4, 1), opacity .3s; }
+.theme-btn .ico-moon { opacity: 0; transform: rotate(-90deg) scale(.4); }
+html.dark .theme-btn { background: #0b0b0c; color: #fff; border-color: #fff; }
+html.dark .theme-btn .ico-sun { opacity: 0; transform: rotate(90deg) scale(.4); }
+html.dark .theme-btn .ico-moon { opacity: 1; transform: none; }
+.theme-btn.spin { animation: themeSpin .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes themeSpin { 40% { transform: rotate(180deg) scale(1.15); } }
+
+/* ---------- THÈME SOMBRE du site (bouton lune) ---------- */
+html.dark { color-scheme: dark; --text: #f1eeff; --muted: #a59fc9; --line: #ffffff1a; --glassbg: linear-gradient(160deg, rgba(40, 34, 70, .75), rgba(20, 17, 38, .7)); }
+html.dark body { background: #07060f; color: var(--text); }
+html.dark .scene { background: radial-gradient(900px 600px at 85% -5%, rgba(255, 61, 242, .2), transparent 60%), radial-gradient(800px 600px at -10% 40%, rgba(33, 230, 255, .13), transparent 60%), radial-gradient(900px 700px at 60% 110%, rgba(138, 61, 255, .2), transparent 60%), #07060f; }
+html.dark .dots { opacity: .15; }
+html.dark :is(.glass, .rcard, .recipe, .anom, .feat, .step, .board, .faq details, .counters li, .lg-card, .pk) { border-color: rgba(255, 255, 255, .08); box-shadow: 0 30px 60px -30px #000, inset 0 1px 0 #ffffff14; }
+html.dark .nav { background: rgba(12, 10, 26, .85); border-color: rgba(255, 255, 255, .08); }
+html.dark .brand, html.dark .title .t-line:first-child, html.dark .final h2 { color: #fff; }
+html.dark :is(.btn, .kicker, .links a:hover, .links a.on, .board__tabs button, .board__list li, .faq details[open], .demo__log canvas) { background: #1d1934; color: var(--text); border-color: rgba(255, 255, 255, .1); }
+html.dark .play-btn { color: #fff; }
+html.dark .lead { color: #d9d4f5; }
+html.dark .demo__stage { background: radial-gradient(circle at 50% 45%, rgba(255, 61, 242, .15), transparent 65%), #0b0919; }
+html.dark .marquee__row canvas { background: #ffffff08; border-color: #ffffff1a; }
+html.dark .rcard { background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--rc) 28%, transparent), transparent 70%) padding-box, linear-gradient(#141128, #0e0c1d) padding-box, var(--g) border-box; }
+html.dark .lg-card.hidden .px-canvas { filter: grayscale(1) brightness(.35) contrast(1.6) drop-shadow(0 0 2px #ffffff66); opacity: 1; }
+html.dark .links { background: rgba(12, 10, 26, .97); }
+
+.nav .theme-btn { margin-left: 6px; }
+@media (max-width: 920px) { .nav .theme-btn { margin-left: auto; } .nav .play-btn { margin-left: 0; } }
+
+/* ---------- raretés absolues (au-delà de ONE) ---------- */
+[data-r=paradox] { --rc: #00e5a0; --g: linear-gradient(90deg, #ff2e63, #00e5a0, #ffffff, #00e5a0, #ff2e63); }
+[data-r=multiverse] { --rc: #ff8a3d; --g: linear-gradient(90deg, #4d5bff, #ff5ce1, #ff8a3d, #fff35c, #4dd8ff, #4d5bff); }
+[data-r=void] { --rc: #9a6bff; --g: linear-gradient(90deg, #000, #2a0a4a, #9a6bff, #000, #9a6bff, #000); }
+[data-r=omega] { --rc: #ffd23f; --g: linear-gradient(90deg, #fff, #ffd23f, #ff9500, #fff, #ffd23f, #fff); }
+[data-r=beyond] { --rc: #ffffff; --g: linear-gradient(90deg, #ff0040, #ff9500, #ffee00, #00ff88, #00c8ff, #6a00ff, #ff00d4, #ff0040); }
+:is([data-r=paradox], [data-r=multiverse], [data-r=void], [data-r=omega], [data-r=beyond]) :is(.rar, .rtxt) { animation: shine 1.2s linear infinite; }
+.rcard.abs { grid-column: span 2; }
+.rcard.abs .rtxt { font-size: 1.35em; }
+.rcard[data-r=beyond] { box-shadow: 0 0 60px -8px #ff00d4, 0 0 90px -20px #00c8ff; }
+@media (max-width: 700px) { .rcard.abs { grid-column: auto; } }

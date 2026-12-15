@@ -1,7 +1,13 @@
 // Les 50 pixels les plus rares ne sont pas tirés au hasard : ils existent en un seul modèle, toujours le même,
 // avec un nom choisi. Quand un tirage tombe sur Céleste ou au-dessus, c'est l'un d'eux.
-// tier : 8 Céleste, 9 Astral, 10 Cosmique, 11 Éternel, 12 Primordial, 13 Infini, 14 ONE.
+// tier : 8 Céleste, 9 Astral, 10 Cosmique, 11 Éternel, 12 Primordial, 13 Infini, 14 ONE,
+// puis 15 Paradoxe, 16 Multivers, 17 Néant Absolu, 18 OMÉGA, 19 AU-DELÀ (un seul pixel chacune).
 const T = {
+  19: [['Au-delà', 0]],
+  18: [['Oméga', 45]],
+  17: [['Zéro', 270]],
+  16: [['Mille Mondes', 30]],
+  15: [['Paradoxe', 160]],
   14: [['ONE', 0]],
   13: [['Ouroboros', 170], ['Boucle Absolue', 190]],
   12: [['Premier Feu', 10], ['Magma Originel', 25], ['Genèse', 40]],
@@ -12,7 +18,7 @@ const T = {
     ['Stratus', 220], ['Cumulus', 185], ['Éclaircie', 55], ['Rosée', 150], ['Givre Céleste', 190], ['Ciel d\'Été', 200], ['Lueur Boréale', 140], ['Firmament', 225], ['Écho du Ciel', 215], ['Ailes de Lumière', 48]],
 };
 export const LEGEND_MIN_TIER = 8;
-/** Les 50 légendes, des plus rares aux moins rares. seed fixe (dérivée du nom), teinte fixe. */
+/** Les 55 légendes, des plus rares aux moins rares. seed fixe (dérivée du nom), teinte fixe. */
 export const LEGENDS = Object.entries(T).sort((a, b) => b[0] - a[0]).flatMap(([tier, list]) => list.map(([name, hue], i) => {
   let h = 2166136261;
   for (const c of `legend:${name}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }

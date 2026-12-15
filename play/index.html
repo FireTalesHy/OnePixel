@@ -15,6 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles/main.css">
+  <script>try{if(localStorage.getItem('onepixel-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
 </head>
 <body>
   <div class="scene" aria-hidden="true"><div class="dots dots--a"></div><div class="dots dots--b"></div></div>
@@ -25,6 +26,7 @@
       <div class="wallet">
         <span class="chip lvl" id="lvl" title="Niveau"><i class="lv-ico">⬆</i><b id="lvl-n">1</b><span class="xp"><i id="xp-bar"></i></span></span>
         <span class="chip" title="Crédits"><i>◆</i><b id="credits">0</b></span>
+        <button class="theme-btn" id="btn-theme" type="button" aria-label="Passer au thème sombre" title="Thème clair / sombre"><svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></g></svg><svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a.6.6 0 0 0-.8-.7A9.8 9.8 0 1 0 21.2 15.4a.6.6 0 0 0-.7-.8z"/></svg></button>
         <button class="icon-btn" id="btn-sound" title="Son" aria-label="Son">🔊</button>
       </div>
     </header>

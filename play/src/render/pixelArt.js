@@ -46,6 +46,11 @@ export function drawPixel(ctx, cx, cy, size, item, t = 0, opts = {}) {
 
   const S = size * 0.66;
   const draw = (ox, oy, s, hueShift = 0) => tile(ctx, ox, oy, s, px, anomaly, anim ? t : 0, hueShift);
+  if (tier >= 16 && anim && !opts.bare) for (let k = 0; k < (tier >= 19 ? 6 : 3); k++) { // Multivers et au-delà : copies en orbite
+    const a = t * (0.8 + k * 0.1) + (k * Math.PI * 2) / (tier >= 19 ? 6 : 3), rr = size * 0.42;
+    ctx.globalAlpha = 0.28; draw(Math.cos(a) * rr - S * 0.18, Math.sin(a) * rr - S * 0.18, S * 0.36, k * 60);
+  }
+  ctx.globalAlpha = anomaly === 'ghost' ? ctx.globalAlpha : 1;
   if (anomaly === 'echo') for (let k = 3; k >= 1; k--) { ctx.globalAlpha = 0.15 * (4 - k) / 3; draw(-S / 2 - k * size * 0.07 * Math.cos(t * 2), -S / 2 - k * size * 0.05, S); }
   if (anomaly !== 'ghost') ctx.globalAlpha = 1;
   if (anomaly === 'multi') {
@@ -64,6 +69,10 @@ export function drawPixel(ctx, cx, cy, size, item, t = 0, opts = {}) {
     ctx.setLineDash([size * 0.05, size * 0.035]); ctx.lineDashOffset = -t * size * 0.1;
     ctx.beginPath(); ctx.arc(0, 0, S * 0.66, 0, Math.PI * 2); ctx.stroke();
     if (tier >= 8) { ctx.lineDashOffset = t * size * 0.14; ctx.beginPath(); ctx.arc(0, 0, S * 0.74, 0, Math.PI * 2); ctx.stroke(); }
+    if (tier >= 17) { // Néant et au-delà : un anneau noir qui aspire
+      ctx.lineWidth = size * 0.012; ctx.strokeStyle = tier === 17 ? '#000' : hsl(t * 200, 100, 70);
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(0, 0, S * (0.95 - ((t * 0.4 + k / 3) % 1) * 0.35), 0, Math.PI * 2); ctx.stroke(); }
+    }
     if (tier >= 11) { // couronne de points en orbite
       for (let i = 0; i < 8; i++) { const a = t * (tier >= 13 ? -1.2 : 0.8) + (i * Math.PI) / 4; ctx.fillStyle = tier === 14 ? hsl(t * 120 + i * 45, 100, 70) : rcol; ctx.fillRect(Math.cos(a) * S * 0.82 - size * 0.015, Math.sin(a) * S * 0.82 - size * 0.015, size * 0.03, size * 0.03); }
     }
@@ -95,8 +104,9 @@ function tile(ctx, ox, oy, S, px, anomaly, t, hueShift) {
   const { G, mask, pal, layers, base, c } = px;
   const cell = S / G, P = pal.length;
   const live = px.animated && t;
-  const hueAnim = px.tier === 7 ? t * 60 : px.tier === 14 ? t * 120 : 0;
-  const inv = anomaly === 'inverted';
+  const hueAnim = px.tier === 7 ? t * 60 : px.tier === 14 || px.tier === 16 ? t * 120 : px.tier === 19 ? t * 240 : 0;
+  const flip = px.tier === 15 && Math.floor(t * 0.8) % 3 === 2; // Paradoxe : s'inverse par moments
+  const inv = anomaly === 'inverted' || flip;
   const corrupt = anomaly === 'corrupt' ? seeded(px.seed + Math.floor(t * 8)) : null;
   for (let y = 0; y < G; y++) {
     for (let x = 0; x < G; x++) {
