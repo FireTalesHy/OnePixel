@@ -1,11 +1,11 @@
-import { RARITIES, RARITY_BY_ID, tierOf, oddsLabel } from './data/rarities.js';
+import { RARITIES, RARITY_BY_ID, tierOf, oddsLabel, gradAt } from './data/rarities.js';
 import { WORLDS, WORLD_BY_ID } from './data/worlds.js';
 import { SPECIES, speciesOf } from './data/species.js';
 import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_PIXELS, DAILY_CHANCE, RECIPES, STAGES } from './data/extras.js';
 import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, COMMUNITY_GOAL } from './data/meta.js';
 import { Game, validateSave, ALL, WORLD_MILESTONES, WORLD_SIZE, isWeekend, weekKey } from './core/game.js';
 import { pixelCanvas, startPixelLoop, drawMosaic, drawPixel } from './render/pixelArt.js';
-import { FX, TIER_COLORS } from './render/fx.js';
+import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
 import * as online from './online.js';
 
@@ -133,7 +133,7 @@ function viewGen() {
   const odds = el.querySelector('#odds');
   for (const r of RARITIES) {
     const o = game.oddsOf(r.id);
-    odds.append(h(`<div data-r="${r.id}"><b style="color:var(--rc)">${r.name}</b><span>${r.id === 'common' ? '1 / 2' : oddsLabel(Math.max(1, Math.round(o)))}</span></div>`));
+    odds.append(h(`<div data-r="${r.id}"><b class="rtxt">${r.name}</b><span>${r.id === 'common' ? '1 / 2' : oddsLabel(Math.max(1, Math.round(o)))}</span></div>`));
   }
   const L = game.luck();
   el.querySelector('#luck-line').textContent = `Chance ×${L.toFixed(2).replace('.', ',')}${isWeekend() ? ' · Lucky Weekend ×2' : ''}`;
@@ -276,18 +276,18 @@ function stageEffects(res) {
   res.forEach((r, i) => {
     const c = cards[i]?.querySelector('canvas')?.getBoundingClientRect();
     const x = c ? c.left - base.left + c.width / 2 : fx.cx, y = c ? c.top - base.top + c.height / 2 : fx.cy;
-    const col = TIER_COLORS[r.tier], pc = ALL[r.id].color;
+    const col = TIER_COLORS[r.tier], pal = TIER_PALETTES[r.tier], pc = ALL[r.id].color;
     if (r.tier === 0) fx.burst({ x, y, n: 14, colors: [pc, '#fff'], speed: [1, 3.5], life: [0.4, 0.8], size: [2, 3] });
-    if (r.tier === 1) { fx.burst({ x, y, n: 30, colors: [col, pc, '#fff'], speed: [1.5, 5], size: [2, 4] }); fx.ring({ x, y, color: col, r1: 90, width: 4, life: 0.5 }); }
+    if (r.tier === 1) { fx.burst({ x, y, n: 30, colors: [...pal, pc, '#fff'], speed: [1.5, 5], size: [2, 4] }); fx.ring({ x, y, color: col, r1: 90, width: 4, life: 0.5 }); }
     if (r.tier === 2) {
       fx.flash({ color: col, alpha: 0.18 }).ring({ x, y, color: col, r1: 170, width: 8 }).ring({ x, y, color: '#fff', r1: 110, width: 3, delay: 0.08 });
-      fx.burst({ x, y, n: 70, colors: [col, pc, '#fff'], speed: [2, 7], shape: 'star', size: [2, 5], glow: true });
+      fx.burst({ x, y, n: 70, colors: [...pal, pc, '#fff'], speed: [2, 7], shape: 'star', size: [2, 5], glow: true });
     }
     if (r.tier >= 3) {
       fx.flash({ color: col, alpha: 0.35 }).shake(9);
       for (let k = 0; k < 3; k++) fx.ring({ x, y, color: k % 2 ? '#fff' : col, r1: 140 + k * 70, width: 9, delay: k * 0.1 });
       for (let k = 0; k < 4; k++) fx.bolt({ x1: x + (Math.random() - 0.5) * 300, y1: 0, x2: x, y2: y, color: col, delay: k * 0.07 });
-      fx.burst({ x, y, n: 140, colors: [col, '#fff', pc], speed: [2, 10], shape: 'star', size: [2, 6], glow: true });
+      fx.burst({ x, y, n: 140, colors: [...pal, '#fff', pc], speed: [2, 10], shape: 'star', size: [2, 6], glow: true });
       fx.rays({ x, y, color: col, n: 10, len: 260, life: 1.4 });
     }
     if (r.isNew) fx.burst({ x, y: y - 20, n: 16, colors: ['#ffe14a', '#fff'], speed: [1, 3], gravity: -0.02, shape: 'star', size: [3, 6], life: [0.8, 1.3], glow: true });
@@ -347,7 +347,10 @@ function openOverlay(rc) {
   overlayFX.onShake = (x, y) => { const b = el.querySelector('.box'); if (b) b.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; };
   return el.querySelector('.box');
 }
-const letters = (txt, d0 = 0) => [...txt].map((ch, i) => `<span style="animation-delay:${d0 + i * 0.05}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
+const letters = (txt, rid, d0 = 0) => {
+  const n = txt.length;
+  return [...txt].map((ch, i) => `<span style="color:${rid ? gradAt(rid, n > 1 ? i / (n - 1) : 0.5) : '#ff6bd5'};animation-delay:${d0 + i * 0.05}s, ${0.8 + i * 0.07}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
+};
 
 /** Révélation d'un pixel rare : montée de rareté palier par palier, puis explosion d'effets selon la rareté. */
 function reveal(r) {
@@ -388,10 +391,10 @@ function reveal(r) {
     if (last && r.tier >= 4) at += 550; // suspense avant le dernier palier
     st.timers.push(setTimeout(() => {
       st.color = TIER_COLORS[t]; st.pulse = 1;
-      label.style.color = TIER_COLORS[t];
-      label.innerHTML = `${RARITIES[t].name.toUpperCase()}${last ? '' : '…'}`;
+      label.dataset.r = RARITIES[t].id;
+      label.innerHTML = `<span class="rtxt">${RARITIES[t].name.toUpperCase()}${last ? '' : '…'}</span>`;
       label.classList.remove('bump'); void label.offsetWidth; label.classList.add('bump');
-      fx.ring({ color: TIER_COLORS[t], r1: 120 + t * 25, width: 5, life: 0.5 }).burst({ n: 14 + t * 6, colors: [TIER_COLORS[t], '#fff'], speed: [1, 3 + t], size: [2, 4] });
+      fx.ring({ color: TIER_COLORS[t], r1: 120 + t * 25, width: 5, life: 0.5 }).burst({ n: 14 + t * 6, colors: [...TIER_PALETTES[t], '#fff'], speed: [1, 3 + t], size: [2, 4] });
       if (t >= 3) fx.shake(2 + t);
       sfx.step(t);
     }, at));
@@ -414,7 +417,7 @@ function burstReveal(r, box) {
   const isAnom = r.anomaly && tier < 4;
   const col = isAnom ? '#ff6bd5' : TIER_COLORS[tier];
   const name = r.anomaly === 'unreadable' ? scramble(sp.name) : sp.name;
-  box.innerHTML = `<div class="rname">${letters(isAnom ? 'ANOMALIE' : R.name.toUpperCase())}</div><div class="px-holder"></div>
+  box.innerHTML = `<div class="rname" data-r="${isAnom ? '' : r.rarity}">${letters(isAnom ? 'ANOMALIE' : R.name.toUpperCase(), isAnom ? '' : r.rarity)}</div><div class="px-holder"></div>
     <div class="pname">${esc(name)}${r.anomaly ? ` <span class="tag">⚠ ${ANOMALY_BY_ID[r.anomaly].name}</span>` : ''}${r.effect && r.effect !== 'none' ? ` <span class="tag">${EFFECT_BY_ID[r.effect].name}</span>` : ''}</div>
     <div class="odds-l">${sp.fusion ? 'Fusion' : tier >= 1 ? `1 chance sur ${fmt(R.odds)}` : ''}${r.isNew ? ' · <b class="newtag">NOUVEAU</b>' : ''}</div>
     <div class="muted small hint">Touchez pour continuer</div>`;
@@ -423,7 +426,7 @@ function burstReveal(r, box) {
   // socle commun
   fx.flash({ color: '#fff', alpha: 0.85, life: 0.5 });
   for (let k = 0; k < 3 + Math.max(0, tier - 3); k++) fx.ring({ color: k % 2 ? '#fff' : col, r1: 260 + k * 120, width: 14, life: 0.9, delay: k * 0.09 });
-  fx.burst({ n: 120 + tier * 40, colors: [col, '#fff', sp.color], speed: [3, 11 + tier], size: [2, 6], shape: 'star', glow: true, life: [0.8, 1.8] });
+  fx.burst({ n: 120 + tier * 40, colors: [...(isAnom ? [col] : TIER_PALETTES[tier]), '#fff', sp.color], speed: [3, 11 + tier], size: [2, 6], shape: 'star', glow: true, life: [0.8, 1.8] });
   fx.burst({ n: 60, colors: [sp.color, col], speed: [1, 4], size: [4, 8], gravity: 0.05, life: [1, 2] });
   fx.rays({ color: col, n: 12 + tier * 2, len: 900, life: 3.5 + tier * 0.4, spin: 0.35, rainbow: tier === 5 || tier === 7 });
   fx.shake(6 + tier * 2.5);
@@ -489,7 +492,7 @@ function viewCol() {
   const rf = el.querySelector('#rf');
   if (colState.world !== 'anomalies') {
     for (const r of [{ id: 'all', name: 'Toutes' }, ...RARITIES]) {
-      const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${r.id !== 'all' ? `data-r="${r.id}" style="color:var(--rc)"` : ''}>${r.name}</button>`);
+      const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${r.id !== 'all' ? `data-r="${r.id}"` : ''}>${r.id !== 'all' ? `<span class="rtxt">${r.name}</span>` : r.name}</button>`);
       b.onclick = () => { colState.rarity = r.id; render(); };
       rf.append(b);
     }

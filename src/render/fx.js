@@ -181,4 +181,6 @@ export class FX {
   }
 }
 
-export const TIER_COLORS = ['#a9b4c8', '#5ee08a', '#4aa8ff', '#b45cff', '#ffc94a', '#ff4a8d', '#fff3b0', '#7cf7ff'];
+import { RARITIES } from '../data/rarities.js';
+export const TIER_COLORS = RARITIES.map((r) => r.color);
+export const TIER_PALETTES = RARITIES.map((r) => r.grad);

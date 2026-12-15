@@ -3,7 +3,7 @@
   --accent: #ff3df2; --accent2: #21e6ff; --good: #5ee08a; --warn: #ffc94a; --bad: #ff4a6e;
   --r: 14px; --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --c-common: #a9b4c8; --c-uncommon: #5ee08a; --c-rare: #4aa8ff; --c-epic: #b45cff; --c-legendary: #ffc94a; --c-mythic: #ff4a8d; --c-divine: #fff3b0; --c-transcendent: #7cf7ff;
+  --chunky: 'Fredoka', 'Baloo 2', 'Nunito', 'Arial Rounded MT Bold', 'Arial Black', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
@@ -83,9 +83,6 @@ p { margin: 4px 0; }
 .card.locked .ph { width: 64px; height: 64px; border-radius: 10px; display: grid; place-items: center; background: repeating-linear-gradient(45deg, #ffffff08 0 6px, transparent 6px 12px); border: 1px dashed var(--line); font-family: var(--mono); color: var(--muted); }
 .card.sel { outline: 2px solid var(--accent2); }
 .card.can-evolve::after { content: '▲'; position: absolute; bottom: 4px; right: 7px; color: var(--good); font-size: 11px; }
-.rar { font-size: 11px; font-weight: 700; color: var(--rc); }
-[data-r=common] { --rc: var(--c-common); } [data-r=uncommon] { --rc: var(--c-uncommon); } [data-r=rare] { --rc: var(--c-rare); } [data-r=epic] { --rc: var(--c-epic); }
-[data-r=legendary] { --rc: var(--c-legendary); } [data-r=mythic] { --rc: var(--c-mythic); } [data-r=divine] { --rc: var(--c-divine); } [data-r=transcendent] { --rc: var(--c-transcendent); }
 
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
 .filters button { border: 1px solid var(--line); background: var(--panel); padding: 5px 11px; border-radius: 99px; font-size: 13px; }
@@ -170,8 +167,12 @@ p { margin: 4px 0; }
 #reveal[hidden] { display: none; }
 @keyframes dim { from { background-color: #000; opacity: 0; } }
 #reveal .box { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
-#reveal .rname { font: 800 34px var(--mono); letter-spacing: .3em; color: var(--rc); text-shadow: 0 0 20px var(--rc), 0 0 40px var(--rc); min-height: 1.3em; }
-#reveal .rname span { display: inline-block; animation: letter .5s cubic-bezier(.2, 1.8, .4, 1) backwards; }
+#reveal .rname { font: 900 44px/1.2 var(--chunky); letter-spacing: .12em; min-height: 1.3em; }
+#reveal .rname span { text-shadow: 0 4px 0 #0009, 0 0 3px #000, 0 0 24px var(--rc), 0 0 48px var(--rc); }
+@media (max-width: 600px) { #reveal .rname { font-size: 30px; } }
+#reveal .rname span { display: inline-block; animation: letter .5s cubic-bezier(.2, 1.8, .4, 1) backwards, glint 2.4s ease-in-out infinite; }
+@keyframes glint { 0%, 70%, 100% { filter: none; transform: none; } 80% { filter: brightness(1.8) saturate(1.3); transform: translateY(-4px); } }
+#reveal .rname .rtxt { font: inherit; text-shadow: none; filter: drop-shadow(0 4px 0 #0009) drop-shadow(0 0 18px var(--rc)); }
 @keyframes letter { from { transform: translateY(-40px) scale(2.2); opacity: 0; filter: blur(6px); } }
 #reveal .rname.ladder { transition: color .2s; }
 #reveal .rname.bump { animation: bump .35s cubic-bezier(.2, 1.8, .4, 1); }
@@ -227,3 +228,49 @@ p { margin: 4px 0; }
 .card.off { opacity: .28; filter: grayscale(1); cursor: not-allowed; }
 .card.off:hover { transform: none; border-color: var(--line); }
 .inv-count { grid-column: 1 / -1; margin: 0 0 4px; }
+
+/* ---------- raretés façon jeux Roblox : dégradés, pastilles épaisses, brillance ---------- */
+[data-r=common] { --rc: #c3cbd9; --g: linear-gradient(135deg, #eef1f7, #a3adc0 55%, #7d879b); }
+[data-r=uncommon] { --rc: #4cf06a; --g: linear-gradient(135deg, #b6ff6e, #38e05a 55%, #10a83f); }
+[data-r=rare] { --rc: #2fa8ff; --g: linear-gradient(135deg, #8ee6ff, #2fa8ff 55%, #1a4fff); }
+[data-r=epic] { --rc: #b24dff; --g: linear-gradient(135deg, #f0a0ff, #b24dff 55%, #6a1cff); }
+[data-r=legendary] { --rc: #ffb81c; --g: linear-gradient(110deg, #ff9500, #ffd23f 30%, #fff7a0 45%, #ffd23f 60%, #ff9500); }
+[data-r=mythic] { --rc: #ff2e63; --g: linear-gradient(110deg, #c3002f, #ff2e63 30%, #ff9ac1 45%, #ff2e63 60%, #c3002f); }
+[data-r=divine] { --rc: #ffe9a3; --g: linear-gradient(110deg, #ffc94d, #fff1b8 30%, #ffffff 45%, #fff1b8 60%, #ffc94d); }
+[data-r=transcendent] { --rc: #b48cff; --g: linear-gradient(90deg, #ff4d6d, #ffb347, #fff35c, #5cff9d, #4dd8ff, #8a6bff, #ff4dd8, #ff4d6d); }
+
+/* pastille de rareté */
+.rar { display: inline-block; padding: 1px 9px 2px; border-radius: 99px; background: var(--g); background-size: 220% 100%; font: 900 10.5px/1.45 var(--chunky); letter-spacing: .07em; text-transform: uppercase; color: #fff; white-space: nowrap;
+  text-shadow: 1px 1px 0 #0009, -1px 1px 0 #0009, 1px -1px 0 #0009, -1px -1px 0 #0009, 0 2px 0 #0007; box-shadow: inset 0 1px 0 #fff6, inset 0 -2px 0 #0004, 0 0 10px color-mix(in srgb, var(--rc) 45%, transparent); }
+[data-r=common] .rar, .rar[data-r=common], [data-r=divine] .rar, .rar[data-r=divine] { color: #2a2410; text-shadow: 0 1px 0 #fff8; }
+.detail .rar, .res-card .rar, .profile-head .rar, .lb .rar, .recipe .rar { font-size: 12px; padding: 2px 11px 3px; }
+
+/* texte en dégradé */
+.rtxt { background: var(--g); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-family: var(--chunky); font-weight: 900; filter: drop-shadow(0 1px 0 #000a); }
+
+/* brillance animée pour Légendaire et au-delà, arc-en-ciel pour Transcendant */
+[data-r=legendary] .rar, .rar[data-r=legendary], [data-r=legendary] .rtxt,
+[data-r=mythic] .rar, .rar[data-r=mythic], [data-r=mythic] .rtxt,
+[data-r=divine] .rar, .rar[data-r=divine], [data-r=divine] .rtxt { animation: shine 2.2s linear infinite; }
+[data-r=transcendent] .rar, .rar[data-r=transcendent], [data-r=transcendent] .rtxt { background-size: 300% 100%; animation: shine 3s linear infinite; }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: -120% 0; } }
+
+/* cartes de collection : fond teinté et bordure dégradée comme des cartes de familiers */
+.card[data-r]:not(.locked):not(.off) { border: 2px solid transparent; background:
+  radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--rc) 26%, transparent), transparent 70%) padding-box,
+  linear-gradient(var(--panel2), var(--panel2)) padding-box, var(--g) border-box; background-size: auto, auto, 220% 100%; }
+.card[data-r=common]:not(.locked) { border-color: var(--line); background: var(--panel2); }
+.card[data-r=legendary]:not(.locked), .card[data-r=mythic]:not(.locked), .card[data-r=divine]:not(.locked), .card[data-r=transcendent]:not(.locked) { animation: cardshine 2.4s linear infinite; box-shadow: 0 0 16px color-mix(in srgb, var(--rc) 40%, transparent); }
+@keyframes cardshine { from { background-position: 0 0, 0 0, 100% 0; } to { background-position: 0 0, 0 0, -120% 0; } }
+.card.locked .rar { opacity: .7; filter: saturate(.6); }
+.card:hover { border-color: transparent; }
+.card[data-r=common]:hover { border-color: var(--rc); }
+
+/* liste des chances */
+.odds div { border-left: 4px solid var(--rc); }
+.odds div b { font-size: 14px; }
+.filters button[data-r] { font-weight: 800; }
+.filters button[data-r].on { border-color: var(--rc); box-shadow: 0 0 10px color-mix(in srgb, var(--rc) 40%, transparent); }
+.sc-slot.full { border: 2px solid transparent; background: linear-gradient(var(--panel2), var(--panel2)) padding-box, var(--g) border-box; }
+.spinner.landed { border: 2px solid var(--rc); }
+.res-card .nm { font-family: var(--chunky); font-size: 16px; }
