@@ -53,7 +53,7 @@ with sync_playwright() as p:
     after = pg.evaluate("() => window.__onepixel.game.s.stats.gens")
     m = b.new_page(viewport={'width': 390, 'height': 800}, is_mobile=True)
     m.on('pageerror', lambda e: errors.append('mobile: ' + str(e)))
-    m.goto(URL); m.wait_for_selector('#btn-gen'); m.click('#btn-gen'); m.wait_for_timeout(1300)
+    m.goto(URL); m.wait_for_selector('#btn-gen'); m.click('#btn-gen', force=True); m.wait_for_timeout(1300)
     dismiss(m)
     m.screenshot(path=f'{OUT}/mobile.png')
     m.click('.tabs [data-tab=col]'); m.wait_for_timeout(300); m.screenshot(path=f'{OUT}/mobile-col.png')

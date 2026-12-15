@@ -11,6 +11,14 @@ export const WORLD_MILESTONES = [
   { pct: 75, credits: 10000, luck: 0.1 }, { pct: 100, credits: 40000, luck: 0.2 },
 ];
 
+/** Niveau d'explorateur : XP demandée pour passer au niveau suivant, et récompense. */
+export const xpNeed = (level) => Math.round(25 * Math.pow(1.22, level - 1));
+export const levelReward = (level) => 60 * level;
+/** Rolls bonus : chaque 10e génération est un Roll chanceux (×2), chaque 100e un Super roll (×10). */
+export const LUCKY_EVERY = 10, SUPER_EVERY = 100, LUCKY_MULT = 2, SUPER_MULT = 10;
+/** Combo : générer sans traîner fait monter le combo (jusqu'à 50) et les crédits gagnés (jusqu'à ×2). */
+export const COMBO_WINDOW = 3000, COMBO_MAX = 50;
+export const comboMult = (c) => 1 + Math.min(COMBO_MAX, c) * 0.02;
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** Semaine ISO (pour l'événement communautaire). */
 export function weekKey(d = new Date()) {
@@ -30,7 +38,8 @@ export function defaultSave() {
     upgrades: {}, world: 'city', worlds: ['city'], milestones: {},
     pixels: {}, anomalies: {}, recipes: [], dailyFound: [], badges: [],
     showcase: Array(10).fill(null),
-    stats: { gens: 0, best: -1, bestId: '', bestAnomaly: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, evolutions: 0 },
+    stats: { gens: 0, best: -1, bestId: '', bestAnomaly: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, evolutions: 0, bestCombo: 0 },
+    level: 1, xp: 0, rolls: 0, combo: 0, lastRoll: 0,
     daily: { day: '', hunt: null, fusion: null },
     auto: false, history: [], community: { pending: 0, reached: '' },
     settings: { sound: true, reduced: false, skipCommon: false, spin: true },
@@ -67,6 +76,10 @@ export function validateSave(raw) {
   s.history = Array.isArray(raw.history) ? raw.history.slice(0, 30) : [];
   s.settings = { ...d.settings, ...(raw.settings || {}) };
   s.community = { ...d.community, ...(raw.community || {}) };
+  s.level = Math.max(1, Math.min(999, Math.floor(num(raw.level, 1)) || 1));
+  s.xp = Math.floor(num(raw.xp));
+  s.rolls = Math.floor(num(raw.rolls));
+  s.combo = 0; s.lastRoll = 0;
   s.milestones = typeof raw.milestones === 'object' && raw.milestones ? raw.milestones : {};
   return s;
 }
@@ -92,7 +105,19 @@ export class Game {
     let l = (1 + 0.1 * this.lvl('luck')) * (1 + worldLuck);
     if (isWeekend(this.now())) l *= 2; // Lucky Weekend
     if (this.s.community.reached === weekKey(this.now())) l *= 1.25; // objectif communautaire atteint
-    return l;
+    return l * (this.bonus || 1);
+  }
+  /** Type du prochain roll : '' | 'lucky' | 'super'. */
+  nextRollKind() {
+    const n = this.s.rolls + 1;
+    return n % SUPER_EVERY === 0 ? 'super' : n % LUCKY_EVERY === 0 ? 'lucky' : '';
+  }
+  addXp(n) {
+    const s = this.s;
+    s.xp += n;
+    let ups = 0;
+    while (s.xp >= xpNeed(s.level)) { s.xp -= xpNeed(s.level); s.level++; ups++; s.credits += levelReward(s.level); this.emit('level', { level: s.level, reward: levelReward(s.level) }); }
+    return ups;
   }
   rollTime() { return 1.2 * Math.pow(0.88, this.lvl('speed')); }
   perRoll() { return 1 + this.lvl('multi'); }
@@ -156,8 +181,28 @@ export class Game {
   /** Une génération : 1 à 5 pixels selon la Multi-génération. */
   generate() {
     this.ensureDaily();
+    const s = this.s, t = this.now().getTime();
+    // combo
+    s.combo = t - s.lastRoll <= COMBO_WINDOW ? Math.min(COMBO_MAX, s.combo + 1) : 0;
+    s.lastRoll = t;
+    if (s.combo > s.stats.bestCombo) s.stats.bestCombo = s.combo;
+    // roll bonus
+    const kind = this.nextRollKind();
+    s.rolls++;
+    this.bonus = kind === 'super' ? SUPER_MULT : kind === 'lucky' ? LUCKY_MULT : 1;
     const out = [];
     for (let i = 0; i < this.perRoll(); i++) out.push(this.add(this.rollOne()));
+    this.bonus = 1;
+    // crédits du combo et expérience
+    const cm = comboMult(s.combo);
+    let xp = 0;
+    for (const r of out) {
+      const extra = Math.round(r.value * (cm - 1));
+      s.credits += extra; r.value += extra;
+      r.xp = 1 + r.tier * 3 + (r.isNew ? 5 : 0) + (r.anomaly ? 10 : 0);
+      xp += r.xp;
+    }
+    out.kind = kind; out.combo = s.combo; out.levelUps = this.addXp(xp);
     this.s.stats.gens += out.length;
     this.s.community.pending += out.length;
     this.afterChange();

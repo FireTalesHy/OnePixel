@@ -14,10 +14,12 @@
   <link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
+  <canvas id="bg" aria-hidden="true"></canvas>
   <div id="app">
     <header class="top">
       <div class="brand"><span class="logo-px"></span><b>ONE PIXEL</b><small>Beyond the Color</small></div>
       <div class="wallet">
+        <span class="chip lvl" id="lvl" title="Niveau"><i class="lv-ico">⬆</i><b id="lvl-n">1</b><span class="xp"><i id="xp-bar"></i></span></span>
         <span class="chip" title="Crédits"><i>◆</i><b id="credits">0</b></span>
         <span class="chip" id="frag-chip" title="Fragments du monde actif"><i>✦</i><b id="frags">0</b></span>
         <button class="icon-btn" id="btn-sound" title="Son" aria-label="Son">🔊</button>
@@ -37,6 +39,8 @@
       <button data-tab="lb"><span>🏆</span>Classement</button>
     </nav>
   </div>
+  <div id="vignette" aria-hidden="true"></div>
+  <canvas id="fxlayer" aria-hidden="true"></canvas>
   <div id="toasts" aria-live="polite"></div>
   <div id="modal" hidden></div>
   <div id="reveal" hidden></div>

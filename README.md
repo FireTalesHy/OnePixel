@@ -15,6 +15,7 @@ Un jeu de collection navigateur : génère des pixels, découvre les 700 espèce
 - **Évolution** en 4 stades (Éveillé, Ascendant, Absolu) avec des exemplaires, des fragments du monde et, pour le dernier, deux effets différents.
 - **Anomalies** (≈ 1/1 500) : chromatique, corrompue, multiple, illisible, fantôme, inversée, fractale, écho. Elles ont leur propre collection.
 - **Défis** : pixel du jour (un par jour de la semaine), chasse aux couleurs, défi de fusion, Lucky Weekend (chance ×2 le week-end) et un objectif communautaire hebdomadaire (1 000 000 de générations, +25 % de chance pour tous s'il est atteint).
+- **Sensations** : niveau d'explorateur avec XP et récompenses, Roll chanceux (×2) toutes les 10 générations et Super roll (×10) toutes les 100, combo qui monte quand tu génères sans traîner (crédits jusqu'à ×2), pièces qui volent vers ton compteur, chiffres flottants, bannières, confettis et fond animé.
 - **Atelier** : Chance, Vitesse, Multi-génération, Auto-générateur, Aimant à fragments, Détecteur d'anomalies.
 - **Profil** : statistiques, vitrine de 10 pixels, 34 badges.
 - **Classements** : pixel le plus rare, collection la plus complète, le plus évolué, recettes découvertes, générations. Touche un joueur pour voir son profil et sa vitrine.

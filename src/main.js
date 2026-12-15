@@ -3,7 +3,7 @@ import { WORLDS, WORLD_BY_ID } from './data/worlds.js';
 import { SPECIES, speciesOf } from './data/species.js';
 import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_PIXELS, DAILY_CHANCE, RECIPES, STAGES } from './data/extras.js';
 import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, COMMUNITY_GOAL } from './data/meta.js';
-import { Game, validateSave, ALL, WORLD_MILESTONES, WORLD_SIZE, isWeekend, weekKey } from './core/game.js';
+import { Game, validateSave, ALL, WORLD_MILESTONES, WORLD_SIZE, isWeekend, weekKey, xpNeed, comboMult, LUCKY_EVERY, SUPER_EVERY, COMBO_WINDOW } from './core/game.js';
 import { pixelCanvas, startPixelLoop, drawMosaic, drawPixel } from './render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
@@ -43,7 +43,8 @@ function toast(msg, cls = '') {
   setTimeout(() => t.remove(), 4200);
 }
 function header() {
-  $('#credits').textContent = fmt(S.credits);
+  if (!holding) setCredits(S.credits);
+  levelUI();
   $('#frags').textContent = fmt(S.frags[S.world]);
   $('#frag-chip').title = `Fragments de ${WORLD_BY_ID[S.world].name}`;
   $('#btn-sound').textContent = S.settings.sound ? '🔊' : '🔇';
@@ -75,13 +76,183 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && tab === 'gen' && $('#modal').hidden && $('#reveal').hidden && e.target === document.body) { e.preventDefault(); doGenerate(); }
 });
 
-game.on((type, d) => {
-  if (type === 'badge') { const b = BADGES.find((x) => x.id === d.id); toast(`${b.icon} Badge débloqué : <b>${b.name}</b>`, 'gold'); sfx.badge(); }
-  if (type === 'world') { const w = WORLD_BY_ID[d.id]; toast(`${w.icon} Nouveau monde : <b>${w.name}</b> !`, 'gold'); sfx.badge(); }
-  if (type === 'milestone') toast(`🧱 ${WORLD_BY_ID[d.world].name} reconstruit à ${d.pct} % : +${fmt(d.credits)} ◆ et chance +${Math.round(d.luck * 100)} %`, 'gold');
-  if (type === 'hunt') toast(`🎯 Chasse aux couleurs réussie ! +400 ◆ et +40 ✦`, 'gold');
-  if (type === 'fusionChallenge') toast('⚗️ Défi de fusion du jour réussi ! +800 ◆', 'gold');
-});
+
+// =====================================================================
+// SENSATIONS : niveaux, rolls bonus, combo, pièces, chiffres flottants, bannières, fond animé
+// =====================================================================
+let holding = false;            // pendant le tirage : on retient les crédits et les célébrations (pas de spoiler)
+const held = [];
+let shownCredits = S.credits, creditTween = 0;
+function setCredits(target, ms = 650) {
+  cancelAnimationFrame(creditTween);
+  const from = shownCredits, t0 = performance.now(), el = $('#credits');
+  if (!el) return;
+  if (Math.abs(target - from) < 1 || S.settings.reduced) { shownCredits = target; el.textContent = fmt(target); return; }
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    shownCredits = from + (target - from) * e;
+    el.textContent = fmt(shownCredits);
+    if (k < 1) creditTween = requestAnimationFrame(step);
+  };
+  creditTween = requestAnimationFrame(step);
+}
+function bump(el) { if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+function levelUI() {
+  const need = xpNeed(S.level);
+  const n = $('#lvl-n'), bar = $('#xp-bar');
+  if (n) n.textContent = S.level;
+  if (bar) bar.style.width = `${Math.min(100, (S.xp / need) * 100)}%`;
+  const c = $('#lvl'); if (c) c.title = `Niveau ${S.level} · ${S.xp} / ${need} XP`;
+}
+
+// couche d'effets plein écran (au-dessus de tout, ne bloque pas les clics)
+const gfx = new FX($('#fxlayer'));
+
+/** Texte qui s'envole depuis un point de l'écran. */
+function floater(x, y, html, cls = '', delay = 0) {
+  const el = h(`<div class="floater ${cls}" style="left:${x}px;top:${y}px;animation-delay:${delay}s">${html}</div>`);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1600 + delay * 1000);
+}
+/** Pièces qui volent du résultat jusqu'au compteur de crédits. */
+function coins(fromEl, n, done) {
+  const to = $('#credits')?.closest('.chip');
+  if (!fromEl || !to || S.settings.reduced) { done?.(); return; }
+  const a = fromEl.getBoundingClientRect(), b = to.getBoundingClientRect();
+  let left = n;
+  for (let i = 0; i < n; i++) {
+    const c = h('<i class="coin">◆</i>');
+    const sx = a.left + a.width / 2 + (Math.random() - 0.5) * 50, sy = a.top + a.height / 2 + (Math.random() - 0.5) * 30;
+    c.style.left = `${sx}px`; c.style.top = `${sy}px`;
+    document.body.append(c);
+    const dx = b.left + 18 - sx, dy = b.top + b.height / 2 - sy, mid = (Math.random() - 0.5) * 160;
+    const anim = c.animate([
+      { transform: 'translate(0,0) scale(.4)', opacity: 0 },
+      { transform: `translate(${dx * 0.3 + mid}px, ${dy * 0.3 - 60}px) scale(1.25)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.7)`, opacity: 1 },
+    ], { duration: 650 + Math.random() * 250, delay: i * 45, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'backwards' });
+    anim.onfinish = () => { c.remove(); sfx.coin(i); bump(to); if (--left === 0) done?.(); };
+  }
+}
+/** Bannière plein écran (niveau, monde débloqué, roll bonus…). Elles passent l'une après l'autre. */
+const bannerQ = [];
+let bannerOn = false;
+function banner(o) { bannerQ.push(o); if (!bannerOn) nextBanner(); }
+function nextBanner() {
+  const o = bannerQ.shift();
+  if (!o) { bannerOn = false; return; }
+  bannerOn = true;
+  const el = h(`<div class="banner ${o.cls || ''}" ${o.rid ? `data-r="${o.rid}"` : ''}><div class="b-ico">${o.icon || ''}</div><div class="b-title">${o.title}</div>${o.sub ? `<div class="b-sub">${o.sub}</div>` : ''}</div>`);
+  document.body.append(el);
+  o.fx?.();
+  const dur = o.dur || 1900;
+  setTimeout(() => el.classList.add('out'), dur);
+  setTimeout(() => { el.remove(); nextBanner(); }, dur + 400);
+}
+function confetti(n = 1) {
+  gfx.rain({ dur: 1.6 * n, rate: 110, colors: ['#ff3df2', '#21e6ff', '#ffd23f', '#5cff9d', '#ff4d6d', '#8a6bff'], size: [4, 8], sway: 2 });
+}
+function celebrate(type, d) {
+  if (type === 'level') {
+    sfx.levelup();
+    banner({ icon: '⬆️', title: `NIVEAU ${d.level} !`, sub: `+${fmt(d.reward)} ◆`, cls: 'lvlup', fx: () => { confetti(); gfx.burst({ x: innerWidth / 2, y: innerHeight * 0.32, n: 140, colors: ['#ffd23f', '#fff', '#ff3df2', '#21e6ff'], speed: [3, 12], shape: 'star', glow: true }); gfx.ring({ x: innerWidth / 2, y: innerHeight * 0.32, color: '#ffd23f', r1: 420, width: 12 }); } });
+    bump($('#lvl'));
+  }
+  if (type === 'world') { const w = WORLD_BY_ID[d.id]; sfx.badge(); banner({ icon: w.icon, title: 'NOUVEAU MONDE !', sub: w.name, cls: 'world', dur: 2400, fx: () => { confetti(1.5); gfx.flash({ color: w.accent, alpha: 0.35 }); } }); }
+  if (type === 'milestone') banner({ icon: '🧱', title: `${WORLD_BY_ID[d.world].name} : ${d.pct} %`, sub: `+${fmt(d.credits)} ◆ · chance +${Math.round(d.luck * 100)} % pour toujours`, cls: 'mile', fx: () => confetti() });
+  if (type === 'badge') { const b = BADGES.find((x) => x.id === d.id); toast(`<span class="t-ico">${b.icon}</span> Badge débloqué : <b>${b.name}</b><br><span class="small muted">${b.desc}</span>`, 'gold badge-t'); sfx.badge(); }
+  if (type === 'hunt') { toast(`🎯 Chasse aux couleurs réussie ! +400 ◆ et +40 ✦`, 'gold'); confetti(0.6); }
+  if (type === 'fusionChallenge') { toast('⚗️ Défi de fusion du jour réussi ! +800 ◆', 'gold'); confetti(0.6); }
+}
+game.on((type, d) => { if (holding) held.push([type, d]); else celebrate(type, d); });
+function release() { holding = false; while (held.length) celebrate(...held.shift()); }
+
+/** Annonce d'un roll bonus avant le tirage. */
+function rollAnnounce(kind) {
+  if (!kind) return;
+  if (kind === 'super') {
+    sfx.superroll();
+    banner({ icon: '🌈', title: 'SUPER ROLL', sub: 'Chance ×10 sur ce tirage !', cls: 'super', dur: 1300, fx: () => { gfx.flash({ color: '#fff', alpha: 0.6 }); gfx.rays({ x: innerWidth / 2, y: innerHeight * 0.32, rainbow: true, n: 18, len: 900, life: 1.8 }); confetti(0.7); } });
+  } else {
+    sfx.lucky();
+    banner({ icon: '🍀', title: 'ROLL CHANCEUX', sub: 'Chance ×2 sur ce tirage', cls: 'lucky', dur: 900, fx: () => gfx.burst({ x: innerWidth / 2, y: innerHeight * 0.3, n: 60, colors: ['#5cff9d', '#b6ff6e', '#fff'], shape: 'star', glow: true }) });
+  }
+}
+/** Compteurs du bouton : pastilles jusqu'au prochain roll chanceux, barre du super roll, combo. */
+function rollMeter() {
+  const box = $('#meter');
+  if (!box) return;
+  const n = S.rolls % LUCKY_EVERY, kind = game.nextRollKind(), toSuper = SUPER_EVERY - (S.rolls % SUPER_EVERY);
+  box.innerHTML = `<div class="pips10">${Array.from({ length: LUCKY_EVERY }, (_, i) => `<i class="${i < n ? 'on' : ''} ${i === LUCKY_EVERY - 1 ? 'gold' : ''}"></i>`).join('')}</div>
+    <div class="meter-txt">${kind === 'super' ? '<b class="rb">SUPER ROLL PRÊT · ×10</b>' : kind === 'lucky' ? '<b class="gl">ROLL CHANCEUX PRÊT · ×2</b>' : `Roll chanceux dans ${LUCKY_EVERY - n}`} · Super roll dans ${toSuper}</div>`;
+  const b = $('#btn-gen');
+  if (b) { b.classList.toggle('lucky', kind === 'lucky'); b.classList.toggle('super', kind === 'super'); }
+}
+let comboTimer = 0;
+function comboUI() {
+  const el = $('#combo');
+  if (!el) return;
+  const c = S.combo, m = comboMult(c);
+  el.classList.toggle('on', c > 0);
+  el.classList.toggle('hot', c >= 20);
+  el.classList.toggle('max', c >= 50);
+  el.innerHTML = c > 0 ? `<span class="fire">🔥</span><b>COMBO ${c}</b><span>crédits ×${m.toFixed(2).replace('.', ',')}</span><i class="drain"></i>` : '';
+  const d = el.querySelector('.drain');
+  if (d) { d.style.animationDuration = `${COMBO_WINDOW}ms`; }
+  bump(el);
+  clearTimeout(comboTimer);
+  comboTimer = setTimeout(() => { if (performance.now() && Date.now() - S.lastRoll >= COMBO_WINDOW && !busy) { S.combo = 0; comboUI(); } }, COMBO_WINDOW + 50);
+}
+/** Récompenses visibles après le tirage : chiffres flottants, pièces, halo de bord d'écran. */
+function rewardFx(res) {
+  const cards = [...document.querySelectorAll('#result .res-card')];
+  let pending = 0;
+  res.forEach((r, i) => {
+    const c = cards[i]; if (!c) return;
+    const rc = c.getBoundingClientRect(), x = rc.left + rc.width / 2, y = rc.top + 20;
+    floater(x, y, `+${fmt(r.value)} ◆`, 'f-cred', i * 0.06);
+    floater(x + 30, y + 26, `+${r.xp} XP`, 'f-xp', 0.15 + i * 0.06);
+    if (r.isNew) c.append(h('<div class="stamp">NOUVEAU !</div>'));
+    pending++;
+    coins(c, Math.min(14, 2 + r.tier * 3), () => { if (--pending === 0) { setCredits(S.credits); levelUI(); } });
+  });
+  if (!pending) { setCredits(S.credits); levelUI(); }
+  const top = Math.max(...res.map((r) => r.tier));
+  if (top >= 2) {
+    const v = $('#vignette');
+    v.style.setProperty('--rc', TIER_COLORS[top]);
+    v.classList.remove('pulse'); void v.offsetWidth; v.classList.add('pulse');
+  }
+}
+/** Bouton qui s'écrase, onde et étincelles au clic. */
+function pressFx() {
+  const b = $('#btn-gen'); if (!b) return;
+  b.classList.remove('press'); void b.offsetWidth; b.classList.add('press');
+  const r = b.getBoundingClientRect();
+  gfx.burst({ x: r.left + r.width / 2, y: r.top + r.height / 2, n: 18, colors: ['#fff', getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff3df2'], speed: [2, 6], size: [2, 4], life: [0.3, 0.6], gravity: 0.05 });
+  gfx.ring({ x: r.left + r.width / 2, y: r.top + r.height / 2, color: '#fff', r0: 30, r1: 140, width: 4, life: 0.4 });
+}
+
+// fond : pixels qui dérivent lentement, aux couleurs du monde
+(function background() {
+  const cv = $('#bg'), ctx = cv.getContext('2d');
+  const parts = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), s: 2 + Math.random() * 5, v: 0.00004 + Math.random() * 0.00012, a: 0.06 + Math.random() * 0.22, ph: Math.random() * 6.28, k: Math.random() }));
+  const loop = (now) => {
+    if (!document.hidden && !S.settings.reduced) {
+      const W = (cv.width = innerWidth), H = (cv.height = innerHeight);
+      const w = WORLD_BY_ID[S.world];
+      const cols = [w.accent, ...w.colors.slice(0, 5).map((c) => c.hex)];
+      for (const p of parts) {
+        p.y -= p.v * 16; if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
+        ctx.globalAlpha = p.a * (0.6 + 0.4 * Math.sin(now / 900 + p.ph));
+        ctx.fillStyle = cols[Math.floor(p.k * cols.length)];
+        ctx.fillRect(p.x * W + Math.sin(now / 2000 + p.ph) * 12, p.y * H, p.s, p.s);
+      }
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+})();
 
 // ---------- onglets ----------
 let tab = 'gen';
@@ -113,8 +284,10 @@ function viewGen() {
       <div class="world-line"><span class="tag">${w.icon} ${w.name}</span><span class="muted small" id="luck-line"></span></div>
       <div class="result" id="result"></div>
       <div class="gen-controls">
-        <button class="btn primary gen-btn" id="btn-gen">GÉNÉRER<i class="cool"></i></button>
+        <button class="btn primary gen-btn" id="btn-gen"><span class="gb-label">GÉNÉRER</span><i class="cool"></i></button>
       </div>
+      <div class="combo" id="combo"></div>
+      <div class="meter" id="meter"></div>
       <div class="gen-controls">
         ${game.lvl('auto') ? `<label class="switch"><input type="checkbox" id="auto" ${S.auto ? 'checked' : ''}> Auto-générateur</label>` : ''}
         <label class="switch" title="Les pixels défilent avant de s'arrêter sur ton résultat"><input type="checkbox" id="spin" ${S.settings.spin ? 'checked' : ''}> Tirage animé</label>
@@ -144,6 +317,7 @@ function viewGen() {
   const auto = el.querySelector('#auto');
   if (auto) auto.onchange = () => { S.auto = auto.checked; scheduleAuto(); };
   el.querySelector('#spin').onchange = (e) => { S.settings.spin = e.target.checked; };
+  queueMicrotask(() => { rollMeter(); comboUI(); });
   queueMicrotask(() => showResults(lastResults, false));
   return el;
 }
@@ -298,17 +472,23 @@ function stageEffects(res) {
 function doGenerate() {
   if (busy || !$('#reveal').hidden) return;
   busy = true;
+  holding = true;
+  pressFx();
   const res = game.generate();
   lastResults = res;
   const top = res.reduce((a, b) => (b.tier > a.tier || (b.anomaly && !a.anomaly) ? b : a), res[0]);
   header();
+  rollAnnounce(res.kind);
+  comboUI();
   const btn = $('#btn-gen');
   if (btn) btn.disabled = true;
   const t0 = performance.now(), cool = game.rollTime() * 1000;
-  spin(res, () => {
+  setTimeout(() => spin(res, () => {
     sfx.gen(top.tier);
     showResults(res);
-    requestAnimationFrame(() => stageEffects(res));
+    requestAnimationFrame(() => { stageEffects(res); rewardFx(res); });
+    rollMeter();
+    release();
     const big = top.tier >= 4 || top.newAnomaly || (top.tier >= 2 && top.isNew && top.tier === 3);
     if (big) setTimeout(() => reveal(top), top.tier >= 4 ? 250 : 120);
     setTimeout(() => {
@@ -317,7 +497,7 @@ function doGenerate() {
       if (tab === 'gen') refreshAside();
       if (!big) scheduleAuto();
     }, Math.max(0, cool - (performance.now() - t0)));
-  });
+  }), res.kind === 'super' ? 900 : res.kind === 'lucky' ? 350 : 0);
 }
 function refreshAside() {
   const hist = $('#history');
@@ -904,6 +1084,8 @@ function viewProfile() {
       <p class="muted small">Pixel le plus rare : ${best ? `<b>${esc(best.name)}</b> ${rarityTag(best.rarity)}` : 'aucun pour l\'instant'}</p></div></div>
       <div class="stats">
         <div class="stat"><b>${fmt(sm.gens)}</b><span>générations</span></div>
+        <div class="stat"><b>${S.level}</b><span>niveau d'explorateur</span></div>
+        <div class="stat"><b>${S.stats.bestCombo || 0}</b><span>meilleur combo</span></div>
         <div class="stat"><b>${c.unique} / ${SPECIES.length}</b><span>pixels découverts</span></div>
         <div class="stat"><b>${c.recipes} / ${RECIPES.length}</b><span>fusions</span></div>
         <div class="stat"><b>${c.evolved}</b><span>évolutions</span></div>
@@ -1004,4 +1186,4 @@ setInterval(() => { refreshCommunity(); syncProfile().catch(() => {}); }, 120000
 setTimeout(() => refreshCommunity(), 3000);
 if (!S.stats.gens) toast('Bienvenue ! Appuie sur <b>GÉNÉRER</b> : chaque pixel est unique… et certains n\'apparaissent qu\'une fois sur des millions.');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__onepixel = { game, render, go, reveal, doGenerate };
+window.__onepixel = { game, render, go, reveal, doGenerate, celebrate, banner };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, defaultSave, validateSave, ALL, weekKey, dayKey } from '../src/core/game.js';
+import { Game, defaultSave, validateSave, ALL, weekKey, dayKey, xpNeed, comboMult } from '../src/core/game.js';
 import { SPECIES } from '../src/data/species.js';
 import { RARITIES } from '../src/data/rarities.js';
 import { RECIPES, ANOMALIES, DAILY_PIXELS } from '../src/data/extras.js';
@@ -198,4 +198,30 @@ test('sauvegarde : aller-retour et données abîmées', () => {
 test('semaine ISO pour l\'événement communautaire', () => {
   assert.equal(weekKey(new Date(2026, 11, 15)), '2026-W51');
   assert.equal(weekKey(new Date(2027, 0, 1)), '2026-W53');
+});
+
+test('rolls bonus : 10e génération ×2, 100e ×10', () => {
+  const g = game(1);
+  let lucky = [], sup = [];
+  for (let i = 1; i <= 100; i++) { const k = g.nextRollKind(); if (k === 'lucky') lucky.push(i); if (k === 'super') sup.push(i); const out = g.generate(); assert.equal(out.kind, k); assert.equal(g.bonus, 1, 'bonus remis à zéro'); }
+  assert.deepEqual(lucky, [10, 20, 30, 40, 50, 60, 70, 80, 90]); assert.deepEqual(sup, [100]);
+});
+
+test('combo : monte si on génère vite, retombe sinon, crédits jusqu\'à ×2', () => {
+  let t = new Date(2026, 11, 15, 12).getTime();
+  const g = new Game(defaultSave(), { rng: rng(4), now: () => new Date(t) });
+  for (let i = 0; i < 60; i++) { g.generate(); t += 1000; }
+  assert.equal(g.s.combo, 50); assert.equal(comboMult(50), 2); assert.equal(g.s.stats.bestCombo, 50);
+  t += 10000; g.generate(); assert.equal(g.s.combo, 0);
+});
+
+test('niveau d\'explorateur : XP, passage de niveau, récompense', () => {
+  const g = game(1); const levels = [];
+  g.on((type, d) => type === 'level' && levels.push(d.level));
+  const c0 = g.s.credits;
+  g.addXp(xpNeed(1) + xpNeed(2) + 3);
+  assert.equal(g.s.level, 3); assert.equal(g.s.xp, 3); assert.deepEqual(levels, [2, 3]);
+  assert.equal(g.s.credits - c0, 60 * 2 + 60 * 3);
+  const out = g.generate(); assert.ok(out[0].xp >= 1);
+  assert.equal(validateSave(JSON.parse(JSON.stringify(g.s))).level, 3);
 });
