@@ -32,6 +32,27 @@ export const PICKAXES = [
   { name: 'Pioche infinie', mult: 10000000000, cost: 150000000000, col: ['#2bffd5', '#ffffff', '#000000'], glow: '#2bffd5', stars: true, rainbow: true },
   { name: 'Pioche ONE', mult: 50000000000, cost: 450000000000, col: ['#ffffff', '#ffffff', '#000000'], glow: '#ffffff', stars: true, rainbow: true },
 ];
+/** Frappe : à chaque tirage, la pioche frappe plus ou moins fort (multiplicateur tiré au hasard). */
+export const STRIKES = [
+  { mult: 1, weight: 600, name: 'Frappe' },
+  { mult: 1.5, weight: 220, name: 'Bonne frappe' },
+  { mult: 2, weight: 110, name: 'Belle frappe' },
+  { mult: 3, weight: 45, name: 'Super frappe' },
+  { mult: 5, weight: 18, name: 'Frappe parfaite' },
+  { mult: 10, weight: 6, name: 'COUP CRITIQUE' },
+  { mult: 25, weight: 1, name: 'MÉGA CRITIQUE' },
+];
+/** Événements aléatoires : ils arrivent pendant que tu joues et multiplient la chance pendant un moment. */
+export const EVENTS = [
+  { id: 'rain', name: 'Pluie de chance', icon: '🌧️', mult: 2, secs: 60, weight: 50, color: '#2fa8ff' },
+  { id: 'gold', name: 'Filon doré', icon: '🪙', mult: 3, secs: 45, weight: 25, color: '#ffb81c' },
+  { id: 'eclipse', name: 'Éclipse', icon: '🌑', mult: 5, secs: 40, weight: 15, color: '#b24dff' },
+  { id: 'meteor', name: 'Pluie de météorites', icon: '☄️', mult: 10, secs: 30, weight: 8, color: '#ff6a2b' },
+  { id: 'cosmic', name: 'Alignement cosmique', icon: '🪐', mult: 25, secs: 20, weight: 2, color: '#ff5ce1' },
+];
+export const EVENT_CHECK_SECS = 30, EVENT_CHANCE = 0.14; // toutes les 30 s de jeu, 14 % de chance qu'un événement commence
+/** Pause après un tirage, en millisecondes, selon la rareté : courte jusqu'à Divin, puis de plus en plus longue jusqu'à ONE. */
+export const HOLD_MS = [0, 0, 0, 800, 1300, 2000, 2800, 3800, 5000, 6500, 8200, 10200, 12800, 16000, 20000];
 export const multLabel = (m) => (m < 1e6 ? `×${m.toLocaleString('fr-FR')}` : `×${(m >= 1e9 ? m / 1e9 : m / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${m >= 1e9 ? 'Md' : 'M'}`);
 
 export const UPGRADES = [

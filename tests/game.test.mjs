@@ -144,7 +144,7 @@ test('un seul pixel par tirage, combo, niveaux', () => {
   assert.equal(lv.luck(), 1, 'le niveau ne donne pas de chance');
 });
 
-test('pioches : seule source de chance, achetées dans l\'ordre, chance identique à chaque tirage', () => {
+test('pioches : achetées dans l\'ordre, elles multiplient la chance', () => {
   const g = game(1), sat = game(1, defaultSave(), () => new Date(2026, 11, 19, 12));
   assert.equal(g.luck(), 1); assert.equal(sat.luck(), 1, 'plus de bonus du week-end');
   assert.ok(!g.buyPick(), 'pas assez de crédits');
@@ -153,7 +153,7 @@ test('pioches : seule source de chance, achetées dans l\'ordre, chance identiqu
   assert.ok(g.buyPick()); assert.equal(g.luck(), 1.5);
   assert.ok(g.buyPick()); assert.equal(g.luck(), 2); assert.equal(g.s.credits, 0);
   assert.deepEqual(got, [1, 2]);
-  const out = g.generate(); assert.equal(out.luck, 2);
+  const out = g.generate(); assert.equal(out.luck, 2 * out.strike.mult); assert.equal(out.pickMult, 2);
   const lucky = game(7); lucky.s.pick = 4; let r = 0, base = 0; const plain = game(7);
   for (let i = 0; i < 40000; i++) { if (parseId(lucky.rollOne().id).tier >= 2) r++; if (parseId(plain.rollOne().id).tier >= 2) base++; }
   assert.ok(r > base * 4, `×5 donne bien plus de raretés (${r} contre ${base})`);
@@ -194,4 +194,43 @@ test('les 50 pixels les plus rares sont fixes, nommés et toujours identiques', 
   const r = g.add({ id: legendId(LEGENDS[10]), effect: 'none', anomaly: '' });
   assert.ok(r.newLegend && r.isNew); assert.ok(!g.add({ id: legendId(LEGENDS[10]), effect: 'none', anomaly: '' }).newLegend);
   assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).legends, g.s.legends);
+});
+
+test('frappe : multiplicateur tiré au hasard à chaque tirage, en moyenne autour de ×1,6', () => {
+  const g = game(11); const seen = new Set(); let sum = 0;
+  for (let i = 0; i < 3000; i++) { const out = g.generate(); seen.add(out.strike.mult); sum += out.strike.mult; assert.equal(out.luck, out.pickMult * out.strike.mult); }
+  assert.ok(seen.has(1) && seen.has(2) && seen.has(10), [...seen].join(','));
+  assert.ok(sum / 3000 > 1.3 && sum / 3000 < 2, `moyenne ${sum / 3000}`);
+  assert.equal(g.strike, 1, 'la frappe ne reste pas');
+});
+
+test('événements aléatoires : ils arrivent, multiplient la chance, puis s\'arrêtent', () => {
+  let t = weekday().getTime();
+  const g = new Game(defaultSave(), { rng: rng(3), now: () => new Date(t) });
+  let ev = null, tries = 0; const got = [];
+  g.on((type, d) => type === 'event' && got.push(d.id));
+  while (!ev && tries++ < 200) ev = g.tickEvent();
+  assert.ok(ev, 'un événement finit par arriver');
+  assert.deepEqual(got, [ev.id]);
+  assert.equal(g.luck(), ev.mult); assert.equal(g.event().id, ev.id);
+  assert.equal(g.tickEvent(), null, 'un seul à la fois');
+  const out = g.generate(); assert.equal(out.luck, ev.mult * out.strike.mult); assert.equal(out.event.id, ev.id);
+  assert.equal(validateSave(JSON.parse(JSON.stringify(g.s))).event.id, ev.id);
+  t += ev.secs * 1000 + 1; assert.equal(g.event(), null); assert.equal(g.luck(), 1);
+});
+
+test('fusion express : tout fusionner d\'un coup, en cascade, sans toucher aux favoris ni aux anomalies', () => {
+  const g = game(1);
+  for (let i = 0; i < 64; i++) g.add({ id: pixelId(0, 10000 + i), effect: 'none', anomaly: '' });
+  for (let i = 0; i < 6; i++) g.add({ id: pixelId(1, 20000 + i), effect: 'none', anomaly: '' });
+  g.add({ id: pixelId(0, 99), effect: 'none', anomaly: 'ghost' });
+  g.toggleFav(g.s.inv[0].u);
+  const r = g.fuseAll([0, 1, 2]);
+  // 63 communs libres → 15 peu communs (3 restent) ; 6 + 15 = 21 peu communs → 5 rares (1 reste) ; 5 rares → 1 épique (1 reste)
+  assert.equal(r.byTier[1], 15); assert.equal(r.byTier[2], 5); assert.equal(r.byTier[3], 1);
+  assert.equal(r.count, 21); assert.equal(r.best.tier, 3);
+  const left = (t) => g.s.inv.filter((x) => parseId(x.id).tier === t && !x.f && !x.a).length;
+  assert.ok(left(0) < 4 && left(1) < 4 && left(2) < 4);
+  assert.ok(g.s.inv[0].f, 'favori gardé'); assert.ok(g.s.inv.some((x) => x.a === 'ghost'), 'anomalie gardée');
+  assert.equal(g.fuseAll([0, 1, 2]).count, 0);
 });

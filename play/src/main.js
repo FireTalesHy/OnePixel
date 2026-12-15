@@ -1,6 +1,6 @@
 import { RARITIES, RARITY_BY_ID, oddsLabel, gradAt, bigNum, MAX_TIER } from './data/rarities.js';
 import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_CHANCE } from './data/extras.js';
-import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICKAXES, multLabel } from './data/meta.js';
+import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICKAXES, multLabel, EVENT_CHECK_SECS, HOLD_MS } from './data/meta.js';
 import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, legendId } from './core/game.js';
 import { genes, genesOf, parseId, pixelId, randomSeed } from './core/procgen.js';
 import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
@@ -153,6 +153,11 @@ function celebrate(type, d) {
   if (type === 'badge') { const b = BADGES.find((x) => x.id === d.id); toast(`<span class="t-ico">${b.icon}</span> Badge débloqué : <b>${b.name}</b><br><span class="small muted">${b.desc}</span>`, 'gold badge-t'); sfx.badge(); }
   if (type === 'hunt') { toast('🎯 Chasse aux couleurs réussie ! +400 ◆', 'gold'); confetti(0.6); }
   if (type === 'fusionChallenge') toast('⚗️ Défi de fusion du jour réussi ! +800 ◆', 'gold');
+  if (type === 'event') {
+    sfx.superroll();
+    banner({ icon: d.icon, title: d.name.toUpperCase(), sub: `Chance ${multLabel(d.mult)} pendant ${d.secs} s !`, cls: 'event', dur: 2200, fx: () => { gfx.flash({ color: d.color, alpha: 0.3 }); gfx.rain({ dur: 2, rate: 80, colors: [d.color, '#fff', '#ffd23f'], size: [3, 7], shape: 'star' }); } });
+    eventUI(); if (tab === 'gen' && !busy) { const o = $('#odds'); if (o) render(); }
+  }
   if (type === 'pick') {
     sfx.superroll();
     banner({ icon: '⛏️', title: 'NOUVELLE PIOCHE !', sub: `${esc(d.name)} · chance ${multLabel(d.mult)}`, cls: 'super', dur: 2400, fx: () => { confetti(1.4); gfx.flash({ color: d.col[0], alpha: 0.35 }); gfx.rays({ x: innerWidth / 2, y: innerHeight * 0.32, color: d.col[0], rainbow: !!d.rainbow, n: 18, len: 900, life: 2 }); } });
@@ -178,18 +183,29 @@ function bigPick() {
   w.append(pickaxeCanvas(S.pick, Math.round(BIG() * 0.42), { animate: true }));
   return w;
 }
-function strike() {
+/** La pioche frappe : on voit le calcul de la chance de CE tirage (pioche × frappe × événement). */
+function strike(res) {
   const big = $('#big'), P = game.pickaxe();
   if (!big) return;
   let pk = big.querySelector('.pickaxe');
   if (!pk) { pk = bigPick(); big.append(pk); }
   pk.classList.remove('strike'); void pk.offsetWidth; pk.classList.add('strike');
-  const lb = $('#luckbadge');
+  const st = res?.strike || { mult: 1, name: 'Frappe' }, ev = res?.event, total = res?.luck || game.luck();
+  const lb = $('#luckbadge'), eq = $('#luck-eq');
   setTimeout(() => {
     sfx.coin(5);
-    if (lb) { lb.innerHTML = `⛏ CHANCE <b>${multLabel(P.mult)}</b>`; lb.style.setProperty('--pc', P.col[0]); lb.classList.remove('hit'); void lb.offsetWidth; lb.classList.add('hit'); }
+    if (lb) { lb.innerHTML = `⛏ CHANCE <b>${multLabel(total)}</b>`; lb.style.setProperty('--pc', st.mult >= 10 ? '#ff2e63' : P.col[0]); lb.classList.remove('hit'); void lb.offsetWidth; lb.classList.add('hit'); }
+    if (eq) {
+      eq.innerHTML = `<span class="eq-part">⛏ ${multLabel(P.mult)}</span><span class="eq-op">×</span><span class="eq-part strike s${Math.min(6, Math.round(Math.log2(st.mult) * 1.4))}">${esc(st.name)} ${multLabel(st.mult)}</span>${ev ? `<span class="eq-op">×</span><span class="eq-part ev" style="--ec:${ev.color}">${ev.icon} ${multLabel(ev.mult)}</span>` : ''}<span class="eq-op">=</span><span class="eq-total">${multLabel(total)}</span>`;
+      eq.classList.remove('show'); void eq.offsetWidth; eq.classList.add('show');
+    }
     const r = big.getBoundingClientRect();
-    gfx.burst({ x: r.left + r.width * 0.62, y: r.top + r.height * 0.32, n: 22 + Math.min(40, S.pick * 2), colors: [...P.col, '#fff'], speed: [2, 7], size: [2, 4], shape: 'star', glow: S.pick >= 10, life: [0.3, 0.7] });
+    gfx.burst({ x: r.left + r.width * 0.62, y: r.top + r.height * 0.32, n: 22 + Math.min(40, S.pick * 2) + st.mult * 4, colors: [...P.col, '#fff'], speed: [2, 7 + Math.min(8, st.mult)], size: [2, 4], shape: 'star', glow: S.pick >= 10 || st.mult >= 5, life: [0.3, 0.8] });
+    if (st.mult >= 5) {
+      gfx.ring({ x: r.left + r.width * 0.62, y: r.top + r.height * 0.32, color: st.mult >= 10 ? '#ff2e63' : '#ffb81c', r1: 260, width: 8 }).shake(st.mult >= 10 ? 14 : 6);
+      floater(r.left + r.width * 0.62, r.top + r.height * 0.15, `${esc(st.name)} ${multLabel(st.mult)} !`, st.mult >= 10 ? 'f-crit' : 'f-strike');
+      if (st.mult >= 10) { sfx.superroll(); gfx.flash({ color: '#ff2e63', alpha: 0.25 }); }
+    }
   }, 170);
 }
 let comboTimer = 0;
@@ -212,7 +228,7 @@ function pressFx() {
 }
 (function background() {
   const cv = $('#bg'), ctx = cv.getContext('2d');
-  const cols = ['#ff3df2', '#21e6ff', '#8a3dff', '#ffd23f', '#5cff9d', '#ff4d6d'];
+  const cols = ['#ef2234', '#ff3346', '#a50d1f', '#ff8a95', '#ffb81c'];
   const parts = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), s: 2 + Math.random() * 5, v: 0.00004 + Math.random() * 0.00012, a: 0.06 + Math.random() * 0.22, ph: Math.random() * 6.28, c: cols[Math.floor(Math.random() * cols.length)] }));
   const loop = (now) => {
     if (!document.hidden && !S.settings.reduced) {
@@ -228,6 +244,29 @@ function pressFx() {
   };
   requestAnimationFrame(loop);
 })();
+
+// ---------- événements aléatoires ----------
+let evTimer = 0;
+function eventUI() {
+  const bar = $('#eventbar'), ev = game.event();
+  document.body.classList.toggle('has-event', !!ev);
+  if (ev) document.body.style.setProperty('--ec', ev.color);
+  if (!bar) return;
+  if (!ev) { bar.innerHTML = ''; bar.classList.remove('on'); return; }
+  const left = Math.max(0, Math.ceil((ev.until - Date.now()) / 1000));
+  bar.classList.add('on');
+  bar.style.setProperty('--ec', ev.color);
+  bar.innerHTML = `<span class="ev-ico">${ev.icon}</span><b>${esc(ev.name)}</b><span class="ev-mult">${multLabel(ev.mult)}</span><span class="ev-left">${left} s</span><i style="width:${(left / ev.secs) * 100}%"></i>`;
+}
+let evWas = null, evAcc = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  const ev = game.event();
+  if (evWas && !ev) { toast('L\'événement est terminé.'); if (tab === 'gen' && !busy) render(); }
+  evWas = ev;
+  if (++evAcc >= EVENT_CHECK_SECS) { evAcc = 0; game.tickEvent(); }
+  eventUI();
+}, 1000);
 
 // ---------- onglets ----------
 let tab = 'gen';
@@ -258,7 +297,9 @@ function viewGen() {
     <section class="stage hero-gen">
       <canvas class="stage-fx"></canvas>
       <div class="world-line"><span class="tag">♾️ Pixels infinis · 1 tirage à la fois</span><span class="luckbadge" id="luckbadge"></span></div>
+      <div class="eventbar" id="eventbar"></div>
       <div class="big" id="big" style="--big:${BIG()}px"></div>
+      <div class="luck-eq" id="luck-eq"></div>
       <div class="big-info" id="big-info"></div>
       <div class="extras" id="extras"></div>
       <div class="gen-controls"><button class="btn primary gen-btn" id="btn-gen"><span class="gb-label">GÉNÉRER</span><i class="cool"></i></button></div>
@@ -283,7 +324,8 @@ function viewGen() {
     const i = RARITIES.indexOf(r), o = game.oddsOf(r.id), p = Math.min(1, i === 0 ? 0.5 : 1 / o);
     odds.append(h(`<div data-r="${r.id}" style="--sz:${(12 + i * 0.55).toFixed(1)}px"><b class="rtxt">${r.name}</b><span class="obar"><i style="width:${Math.max(1.5, (Math.log10(1 + p * 1e13) / 13) * 100)}%"></i></span><span>${i === 0 ? '1 / 2' : o <= 1 ? 'garanti' : oddsLabel(Math.max(1, Math.round(o)))}</span></div>`));
   });
-  el.querySelector('#luck-detail').innerHTML = `Ta pioche est ta seule source de chance : <b>${esc(game.pickaxe().name)} ${multLabel(L)}</b>. Achète la suivante sous le bouton ou dans l'onglet Pioches.`;
+  el.querySelector('#luck-detail').innerHTML = `Chance = <b>pioche</b> (${esc(game.pickaxe().name)} ${multLabel(game.pickaxe().mult)}) × <b>frappe</b> (tirée à chaque tirage, de ×1 à ×25) × <b>événement</b> en cours. Les chances ci-dessus comptent la pioche et l'événement.`;
+  queueMicrotask(eventUI);
   el.querySelector('#luckbadge').innerHTML = `⛏ CHANCE <b>${multLabel(L)}</b>`;
   el.querySelector('#daily').append(...dailyCards());
   fillHistory(el.querySelector('#history'));
@@ -364,16 +406,19 @@ function shuffle(res, done) {
   cv.width = cv.height = size * dpr; cv.style.width = cv.style.height = `${size}px`;
   cv.className = 'px-canvas shuffle';
   big.append(cv, bigPick());
-  strike();
+  strike(res);
   const ctx = cv.getContext('2d');
-  const dur = Math.min(1100, Math.max(380, game.rollTime() * 900)) + (top >= 2 ? 450 : 0) + (top >= 4 ? 700 : 0);
+  // plus de suspense quand c'est rare : le défilement ralentit plus longtemps
+  const dur = Math.max(1000, game.rollTime() * 1300) + (top >= 2 ? 400 : 0) + (top >= 3 ? 400 : 0) + (top >= 4 ? 300 * Math.min(8, top - 3) : 0);
   const t0 = performance.now();
   let last = 0, cur = fillerId(), skip = false;
   const nm = $('#big-info .nm');
   big.onclick = () => { skip = true; };
   const frame = (now) => {
     const k = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / dur));
-    const interval = 30 + k * k * 300;
+    const interval = 45 + k * k * 380;
+    cv.style.transform = `rotate(${Math.sin(now / 35) * k * (top >= 3 ? 4 : 1.5)}deg) scale(${1 + k * 0.04})`;
+    cv.style.filter = top >= 2 && k > 0.55 ? `drop-shadow(0 0 ${Math.round((k - 0.55) * 60)}px ${TIER_COLORS[Math.min(top, 7)]})` : '';
     if (now - last > interval && k < 1) {
       last = now; cur = fillerId();
       const g = genesOf(cur);
@@ -384,7 +429,7 @@ function shuffle(res, done) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
     drawPixel(ctx, cv.width / 2, cv.height / 2, cv.width, it(cur), now / 1000, { still: true });
     if (k < 1) requestAnimationFrame(frame);
-    else { big.onclick = null; done(); }
+    else { big.onclick = null; cv.style.transform = ''; cv.style.filter = ''; done(); }
   };
   requestAnimationFrame(frame);
 }
@@ -449,7 +494,7 @@ function rewardFx(res) {
   });
   if (!pending) { setCredits(S.credits); levelUI(); }
   if (top.tier >= 2) { const v = $('#vignette'); v.style.setProperty('--rc', TIER_COLORS[top.tier]); v.classList.remove('pulse'); void v.offsetWidth; v.classList.add('pulse'); }
-  if (res.some((r) => r.autoRecycled)) toast('🗄️ Collection pleine : le pixel le moins rare a été recyclé. Agrandis ton Coffre à l\'Atelier.');
+  if (res.some((r) => r.autoRecycled)) toast('🗄️ Collection pleine : le pixel le moins rare a été recyclé. Astuce : ⚡ Fusion express dans l\'onglet Fusion, ou agrandis ton Coffre à l\'Atelier.');
 }
 
 function doGenerate() {
@@ -469,16 +514,28 @@ function doGenerate() {
     requestAnimationFrame(() => { stageEffects(res); rewardFx(res); titleFx(top); });
     pickMeter(); release();
     const big = top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew);
-    if (big) setTimeout(() => reveal(top), top.tier >= 4 ? 250 : 120);
+    // pause pour savourer : courte jusqu'à Divin, puis de plus en plus longue (jusqu'à 20 s pour ONE)
+    const hold = (HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0);
+    if (big) setTimeout(() => reveal(top, hold), top.tier >= 4 ? 250 : 120);
+    else if (hold) holdUI(hold);
     setTimeout(() => {
       busy = false;
-      const b = $('#btn-gen'); if (b) b.disabled = false;
+      const b = $('#btn-gen'); if (b) { b.disabled = false; b.classList.remove('holding'); }
       if (tab === 'gen') { const hh = $('#history'); if (hh) fillHistory(hh); const d = $('#daily'); if (d) d.replaceChildren(...dailyCards()); }
       if (!big) scheduleAuto();
-    }, Math.max(0, cool - (performance.now() - t0)));
+    }, Math.max(hold, cool - (performance.now() - t0)));
   });
 }
-function shuffleGo(res, done) { if (!S.settings.spin || S.settings.reduced) strike(); shuffle(res, done); }
+/** Le bouton se recharge pendant la pause : on voit qu'il faut attendre et combien de temps. */
+function holdUI(ms) {
+  const b = $('#btn-gen');
+  if (!b) return;
+  b.classList.add('holding');
+  b.style.setProperty('--hold', `${ms}ms`);
+  const lab = b.querySelector('.gb-label');
+  if (lab) { lab.textContent = '✨ BRAVO !'; setTimeout(() => { lab.textContent = 'GÉNÉRER'; }, ms); }
+}
+function shuffleGo(res, done) { if (!S.settings.spin || S.settings.reduced) strike(res); shuffle(res, done); }
 function scheduleAuto() {
   clearTimeout(autoTimer);
   if (!S.auto || !game.lvl('auto')) return;
@@ -504,7 +561,7 @@ const letters = (txt, rid, d0 = 0) => {
   const n = txt.length;
   return [...txt].map((ch, i) => `<span style="color:${rid ? gradAt(rid, n > 1 ? i / (n - 1) : 0.5) : '#ff6bd5'};animation-delay:${d0 + i * 0.05}s, ${0.8 + i * 0.07}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
 };
-function reveal(r) {
+function reveal(r, hold = 0) {
   clearTimeout(autoTimer);
   const R = RARITY_BY_ID[r.rarity];
   const isAnom = r.anomaly && r.tier < 4;
@@ -512,7 +569,7 @@ function reveal(r) {
   const fx = overlayFX;
   box.innerHTML = '<div class="rname ladder"></div><div class="orb-holder"><canvas class="orb" width="240" height="240"></canvas></div><div class="pname"></div><div class="odds-l"></div><div class="muted small hint">Touchez pour passer</div>';
   const orb = box.querySelector('.orb'), octx = orb.getContext('2d'), label = box.querySelector('.rname');
-  const st = revealState = { phase: 'ladder', timers: [], raf: 0, color: TIER_COLORS[0], pulse: 0 };
+  const st = revealState = { phase: 'ladder', timers: [], raf: 0, color: TIER_COLORS[0], pulse: 0, hold: hold || HOLD_MS[r.tier] || 0 };
   const drawOrb = (now) => {
     if (st.phase !== 'ladder') return;
     const t = now / 1000, s = 240;
@@ -553,7 +610,7 @@ function reveal(r) {
   st.timers.push(setTimeout(() => burstReveal(r, box), at + 120));
   $('#reveal').onclick = () => {
     if (st.phase === 'ladder') { st.timers.forEach(clearTimeout); burstReveal(r, box); }
-    else if (st.phase === 'shown' && performance.now() - st.shownAt > 400) closeReveal();
+    else if (st.phase === 'shown' && performance.now() - st.shownAt > Math.max(400, st.hold)) closeReveal();
   };
 }
 function burstReveal(r, box) {
@@ -567,7 +624,8 @@ function burstReveal(r, box) {
   box.innerHTML = `<div class="rar-title big-title" style="--fs:${Math.round(44 + tier * 3)}px">${rbx(isAnom ? 'ANOMALIE' : R.name.toUpperCase(), isAnom ? 'mythic' : r.rarity, 'hot')}</div>${r.isNew ? `<div class="newsig inline"><div style="--fs:34px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${r.newLegend ? `Légende découverte · ${S.legends.length} / 50` : `Premier pixel ${R.name}`}</span></div>` : ''}<div class="px-holder"></div>
     <div class="pname">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / 50</span> ` : ''}${esc(nameOf(r.id, r.anomaly))}${r.anomaly ? ` <span class="tag">⚠ ${ANOMALY_BY_ID[r.anomaly].name}</span>` : ''}${r.effect && r.effect !== 'none' ? ` <span class="tag">${EFFECT_BY_ID[r.effect].name}</span>` : ''}</div>
     <div class="odds-l">${r.fused ? 'Né d\'une fusion' : tier >= 1 ? `1 chance sur ${fmt(R.odds)}` : ''}</div>
-    <div class="muted small hint">Touchez pour continuer</div>`;
+    <div class="hint-wrap"><div class="hold-bar"><i style="animation-duration:${st.hold}ms"></i></div><div class="muted small hint">${st.hold > 500 ? 'Savoure le moment…' : 'Touchez pour continuer'}</div></div>`;
+  if (st.hold > 500) setTimeout(() => { const hEl = box.querySelector('.hint'); if (hEl) hEl.textContent = 'Touchez pour continuer'; box.querySelector('.hint-wrap')?.classList.add('ready'); }, st.hold);
   box.querySelector('.px-holder').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 260, { animate: true }));
   sfx.boom(tier); setTimeout(() => sfx.reveal(Math.max(tier, 3)), 120);
   fx.flash({ color: '#fff', alpha: 0.85, life: 0.5 });
@@ -630,7 +688,7 @@ function viewCol() {
   const n = game.byTier(), cap = game.capacity();
   const el = h(`<section>
     <div class="row"><div class="grow"><h2>Collection</h2><p class="muted">${S.inv.length} / ${cap} places · ${fmt(S.stats.gens)} pixels générés depuis le début</p><div class="bar" style="max-width:420px;margin-top:6px"><i style="width:${(S.inv.length / cap) * 100}%"></i></div></div>
-      <div class="row"><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
+      <div class="row"><button class="btn primary" id="xp0">⚡ Fusion express</button><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
     <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les 50 légendes</b> <span class="muted small">· ${S.legends.length} / 50 découvertes · les 50 pixels les plus rares du jeu, uniques et toujours identiques</span></summary><div class="pgrid" id="pgrid"></div></details>
     <div class="filters" id="rf"></div>
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
@@ -647,6 +705,7 @@ function viewCol() {
   sort.value = colState.sort;
   sort.onchange = () => { colState.sort = sort.value; render(); };
   const doRecycle = (t) => { const r = game.recycleUpTo(t); if (!r.count) { toast('Rien à recycler (les favoris et les anomalies sont gardés).'); return; } sfx.buy(); toast(`♻ ${fmt(r.count)} pixels recyclés : +${fmt(r.credits)} ◆`); render(); };
+  el.querySelector('#xp0').onclick = () => express([...expressTiers]);
   el.querySelector('#rc0').onclick = () => doRecycle(0);
   el.querySelector('#rc1').onclick = () => doRecycle(1);
   const pg = el.querySelector('#pgrid');
@@ -707,6 +766,22 @@ function openPixel(x) {
 // FUSION : 4 pixels → toujours 1 pixel (4 de la même rareté : rareté au-dessus)
 // =====================================================================
 let fuseSel = [];
+const expressTiers = new Set([0, 1, 2]);
+/** Fusion express : résumé animé, et grande révélation si le meilleur pixel est rare. */
+function express(tiers) {
+  if (!tiers.length) { toast('Coche au moins une rareté.'); return; }
+  const r = game.fuseAll(tiers);
+  if (!r.count) { sfx.fail(); toast(`Rien à fusionner : il faut au moins ${FUSE_COUNT} pixels d'une même rareté cochée (hors favoris et anomalies).`); return; }
+  sfx.fuse(); confetti(0.8);
+  const el = h(`<div class="express-sum"><h2>⚡ ${fmt(r.count)} fusion${r.count > 1 ? 's' : ''} !</h2><p class="muted">Voici ce que tu as obtenu, les plus rares d'abord.</p><div class="found"></div><div class="best"></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="ok">Super !</button></div></div>`);
+  const f = el.querySelector('.found');
+  r.byTier.map((n, t) => [n, t]).filter(([n]) => n).reverse().forEach(([n, t], i) => f.append(h(`<div data-r="${RARITIES[t].id}" style="animation-delay:${i * 90}ms" class="pop-in"><span class="rar">${RARITIES[t].name}</span><b>+${fmt(n)}</b></div>`)));
+  const b = r.best;
+  el.querySelector('.best').append(pixelCanvas(it(b.id, { effect: b.effect, anomaly: b.anomaly }), 120, { animate: true }), h(`<p><b>${esc(genesOf(b.id).name)}</b> ${rarityTag(b.rarity)}</p>`));
+  el.querySelector('#ok').onclick = () => { closeModal(); if (b.tier >= 4) { b.fused = true; onRevealClose = () => render(); reveal(b); } else render(); };
+  modal(el);
+  header();
+}
 function viewFuse() {
   fuseSel = fuseSel.filter((u) => { const x = game.item(u); return x && !x.f; });
   const sugg = game.suggestions();
@@ -714,6 +789,11 @@ function viewFuse() {
     <div class="panel">
       <h2>Fusion</h2>
       <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
+      <div class="express panel">
+        <div class="grow"><b>⚡ Fusion express</b><p class="small muted">Fusionne d'un coup, par groupes de ${FUSE_COUNT}, tous les pixels des raretés cochées (hors favoris et anomalies), en cascade.</p>
+          <div class="express-tiers">${[0, 1, 2, 3, 4].map((t) => `<label class="switch" data-r="${RARITIES[t].id}"><input type="checkbox" value="${t}" ${expressTiers.has(t) ? 'checked' : ''}> <span class="rtxt">${RARITIES[t].name}</span> <small>${game.byTier()[t]}</small></label>`).join('')}</div></div>
+        <button class="btn primary big-btn" id="express">⚡ TOUT FUSIONNER</button>
+      </div>
       <h3>Fusions proposées</h3>
       <div class="suggs" id="suggs"></div>
       <div class="crucible"><div class="slots" id="slots"></div><div class="arrow">➜</div><div class="out" id="out"></div></div>
@@ -722,6 +802,8 @@ function viewFuse() {
       <div class="grid" id="inv"></div>
     </div>
   </section>`);
+  el.querySelectorAll('.express-tiers input').forEach((c) => { c.onchange = () => { if (c.checked) expressTiers.add(+c.value); else expressTiers.delete(+c.value); }; });
+  el.querySelector('#express').onclick = () => express([...expressTiers]);
   const sg = el.querySelector('#suggs');
   if (!sugg.length) sg.append(h(`<p class="muted small">Aucune fusion proposée pour l'instant : il te faut ${FUSE_COUNT} pixels de la même rareté (hors favoris).</p>`));
   for (const x of sugg) {

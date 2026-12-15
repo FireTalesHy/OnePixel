@@ -1,5 +1,5 @@
 // Cache hors ligne : le jeu se lance sans réseau (le classement attend la reconnexion).
-const CACHE = 'onepixel-play-v4';
+const CACHE = 'onepixel-play-v5';
 const FILES = ['./', 'index.html', 'styles/main.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/main.js', 'src/audio.js', 'src/online.js', 'src/core/game.js', 'src/render/pixelArt.js', 'src/render/fx.js',
   'src/data/rarities.js', 'src/data/extras.js', 'src/data/meta.js', 'src/core/procgen.js', 'src/data/legends.js'];

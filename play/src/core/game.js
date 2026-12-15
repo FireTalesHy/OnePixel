@@ -1,6 +1,6 @@
 import { RARITIES, RARITY_BY_ID, MAX_TIER } from '../data/rarities.js';
 import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_CHANCE } from '../data/extras.js';
-import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD, FUSE_COUNT, PICKAXES } from '../data/meta.js';
+import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD, FUSE_COUNT, PICKAXES, STRIKES, EVENTS, EVENT_CHANCE } from '../data/meta.js';
 import { genes, genesOf, parseId, pixelId, randomSeed, hashStr, legendId } from './procgen.js';
 import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier } from '../data/legends.js';
 
@@ -29,8 +29,8 @@ export function defaultSave() {
     credits: 0, upgrades: {}, uid: 1,
     inv: [], found: Array(RARITIES.length).fill(0), legends: [], anomalies: {}, dailyFound: [], badges: [],
     showcase: Array(10).fill(null),
-    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0 },
-    pick: 0,
+    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0, events: 0, crits: 0 },
+    pick: 0, event: null,
     level: 1, xp: 0, rolls: 0, combo: 0, lastRoll: 0,
     daily: { day: '', hunt: null, fusion: null },
     auto: false, history: [], community: { pending: 0, reached: '' },
@@ -55,6 +55,7 @@ export function validateSave(raw) {
   s.xp = Math.floor(num(raw.xp));
   s.rolls = Math.floor(num(raw.rolls));
   s.pick = Math.min(PICKAXES.length - 1, Math.floor(num(raw.pick)));
+  s.event = raw.event && EVENTS.some((e) => e.id === raw.event.id) && Number.isFinite(raw.event.until) ? { id: raw.event.id, until: raw.event.until } : null;
   s.stats = { ...d.stats, ...(raw.stats || {}) };
   for (const k of Object.keys(d.stats)) if (k !== 'bestId' && !Number.isFinite(s.stats[k])) s.stats[k] = d.stats[k];
   s.settings = { ...d.settings, ...(raw.settings || {}) };
@@ -93,7 +94,23 @@ export class Game {
   // ---------- chance : uniquement la pioche ----------
   pickaxe() { return PICKAXES[this.s.pick]; }
   nextPickaxe() { return PICKAXES[this.s.pick + 1] || null; }
-  luck() { return this.pickaxe().mult; }
+  /** Événement en cours (ou null). */
+  event() {
+    const e = this.s.event;
+    if (!e || e.until <= this.now().getTime()) return null;
+    return { ...EVENTS.find((x) => x.id === e.id), until: e.until };
+  }
+  /** Tente de lancer un événement aléatoire (appelé toutes les 30 s de jeu). */
+  tickEvent() {
+    if (this.event() || this.rng() >= EVENT_CHANCE) return null;
+    const ev = this.pickWeighted(EVENTS);
+    this.s.event = { id: ev.id, until: this.now().getTime() + ev.secs * 1000 };
+    this.s.stats.events = (this.s.stats.events || 0) + 1;
+    this.emit('event', { ...ev });
+    return ev;
+  }
+  /** Chance de base : pioche × événement. La frappe s'y ajoute à chaque tirage. */
+  luck() { return this.pickaxe().mult * (this.event()?.mult || 1) * (this.strike || 1); }
   /** Achète la pioche suivante (dans l'ordre). */
   buyPick() {
     const nx = this.nextPickaxe();
@@ -110,7 +127,7 @@ export class Game {
     while (s.xp >= xpNeed(s.level)) { s.xp -= xpNeed(s.level); s.level++; ups++; s.credits += levelReward(s.level); this.emit('level', { level: s.level, reward: levelReward(s.level) }); }
     return ups;
   }
-  rollTime() { return 1.2 * Math.pow(0.88, this.lvl('speed')); }
+  rollTime() { return 1.5 * Math.pow(0.92, this.lvl('speed')); } // au plus vite, environ 0,65 s entre deux tirages
   perRoll() { return 1; } // un seul pixel par tirage
   oddsOf(rarityId) { const r = RARITY_BY_ID[rarityId]; return r.tier === 0 ? 2 : r.odds / this.luck(); }
   pickWeighted(list) {
@@ -183,7 +200,13 @@ export class Game {
     s.lastRoll = t;
     if (s.combo > s.stats.bestCombo) s.stats.bestCombo = s.combo;
     s.rolls++;
+    const strike = this.pickWeighted(STRIKES);
+    this.strike = strike.mult;
+    const total = this.luck();
     const out = [this.add(this.rollOne())];
+    this.strike = 1;
+    out.strike = strike; out.event = this.event(); out.pickMult = this.pickaxe().mult;
+    if (strike.mult >= 10) s.stats.crits = (s.stats.crits || 0) + 1;
     const cm = comboMult(s.combo);
     let xp = 0;
     for (const r of out) {
@@ -192,7 +215,7 @@ export class Game {
       r.xp = 1 + r.tier * 3 + (r.isNew ? 5 : 0) + (r.anomaly ? 10 : 0);
       xp += r.xp;
     }
-    out.luck = this.luck(); out.combo = s.combo; out.levelUps = this.addXp(xp);
+    out.luck = total; out.combo = s.combo; out.levelUps = this.addXp(xp);
     s.stats.gens += out.length;
     s.community.pending += out.length;
     this.afterChange();
@@ -248,6 +271,32 @@ export class Game {
     this.addXp(5 + r.tier * 4);
     this.afterChange();
     return { ok: true, result: r, parents: items };
+  }
+  /**
+   * Fusion express : fusionne par groupes de 4 tous les pixels des raretés choisies (hors favoris et anomalies),
+   * des plus anciens aux plus récents. En cascade, les pixels créés sont refusionnés s'ils restent dans ces raretés.
+   */
+  fuseAll(tiers = [0, 1, 2], { cascade = true } = {}) {
+    const allowed = new Set(tiers), results = [];
+    let again = true;
+    while (again) {
+      again = false;
+      for (const t of [...allowed].sort((a, b) => a - b)) {
+        for (;;) {
+          const pool = this.s.inv.filter((x) => !x.f && !x.a && parseId(x.id).tier === t).sort((a, b) => a.u - b.u);
+          if (pool.length < FUSE_COUNT) break;
+          const r = this.fuse(pool.slice(0, FUSE_COUNT).map((x) => x.u));
+          if (!r.ok) break;
+          results.push(r.result);
+          if (cascade && allowed.has(r.result.tier)) again = true;
+        }
+      }
+      if (!cascade) break;
+    }
+    const byTier = Array(RARITIES.length).fill(0);
+    for (const r of results) byTier[r.tier]++;
+    const best = results.reduce((a, b) => (!a || b.tier > a.tier ? b : a), null);
+    return { count: results.length, results, byTier, best };
   }
   /** Fusions proposées : pour chaque rareté où l'on a 4 pixels hors favoris, les 4 plus anciens (rareté la plus haute d'abord). */
   suggestions() {

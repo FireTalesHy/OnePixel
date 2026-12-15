@@ -26,7 +26,7 @@ const fx = new FX($('#fx'));
 // ---------- fond : pixels qui dérivent ----------
 (() => {
   const cv = $('#bg'), ctx = cv.getContext('2d');
-  const cols = ['#ff3df2', '#21e6ff', '#8a3dff', '#ffd23f', '#5cff9d', '#ff4d6d'];
+  const cols = ['#ef2234', '#ff3346', '#a50d1f', '#ff8a95', '#ffb81c'];
   const parts = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: 2 + Math.random() * 5, v: 0.00004 + Math.random() * 0.00014, a: 0.06 + Math.random() * 0.25, ph: Math.random() * 6.28, c: pick(cols) }));
   const loop = (now) => {
     if (!document.hidden && !reduced) {

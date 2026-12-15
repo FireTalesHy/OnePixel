@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ONE PIXEL — Beyond the Color · Le jeu de collection où un seul pixel peut tout changer</title>
   <meta name="description" content="ONE PIXEL : génère des pixels uniques parmi une infinité, améliore ta pioche, fusionne et vise les 50 légendes, jusqu'au pixel ONE. Gratuit, dans le navigateur, sur PC et mobile.">
-  <meta name="theme-color" content="#07060f">
+  <meta name="theme-color" content="#ffffff">
   <meta property="og:type" content="website">
   <meta property="og:title" content="ONE PIXEL — Beyond the Color">
   <meta property="og:description" content="Un seul pixel peut tout changer. Des pixels infinis, 15 raretés, 30 pioches, 50 légendes. Gratuit dans le navigateur.">
@@ -21,6 +21,7 @@
   <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
+  <div class="scene" aria-hidden="true"><div class="dots dots--a"></div><div class="dots dots--b"></div></div>
   <canvas id="bg" aria-hidden="true"></canvas>
   <canvas id="fx" aria-hidden="true"></canvas>
   <a class="skip" href="#main">Aller au contenu</a>
@@ -93,7 +94,7 @@
       </header>
       <div class="steps">
         <article class="step glass reveal tilt"><span class="step__n">1</span><div class="step__art" data-px="gen"></div><h3>Générer</h3><p>Un tirage à la fois : ta pioche frappe, les pixels défilent, ralentissent… et la rareté s'affiche en grand.</p></article>
-        <article class="step glass reveal tilt"><span class="step__n">2</span><div class="step__art" data-px="col"></div><h3>Améliorer sa pioche</h3><p>30 pioches, du bois à la Pioche ONE (chance ×50 milliards). C'est ta seule source de chance : pas de bonus au hasard.</p></article>
+        <article class="step glass reveal tilt"><span class="step__n">2</span><div class="step__art" data-px="col"></div><h3>Améliorer sa pioche</h3><p>30 pioches, du bois à la Pioche ONE (chance ×50 milliards). À chaque tirage, la frappe et les événements font varier ta chance.</p></article>
         <article class="step glass reveal tilt"><span class="step__n">3</span><div class="step__art" data-px="fuse"></div><h3>Fusionner</h3><p>4 pixels donnent toujours 1 pixel. 4 de la même rareté ? Tu montes d'un cran.</p></article>
         <article class="step glass reveal tilt"><span class="step__n">4</span><div class="step__art" data-px="evo"></div><h3>Trouver les légendes</h3><p>Au-delà de Transcendant, il n'existe que 50 pixels, nommés et toujours identiques. Les auras-tu tous ?</p></article>
       </div>
@@ -114,7 +115,7 @@
       <header class="s-head reveal">
         <p class="eyebrow">Pioches</p>
         <h2>Ta pioche fait ta chance</h2>
-        <p class="s-lead">Pas de roll chanceux, pas de bonus du week-end : seule ta pioche multiplie ta chance, et tu la vois frapper à chaque tirage. Trente pioches, de ×1 à ×50 milliards.</p>
+        <p class="s-lead">Ta pioche multiplie ta chance, et elle ne frappe jamais pareil : chaque tirage tire une frappe de ×1 à ×25 (coup critique !). Et parfois, un événement aléatoire (pluie de chance, éclipse, météorites…) multiplie tout pendant quelques dizaines de secondes.</p>
       </header>
       <div class="picks reveal" id="picks"></div>
     </section>
@@ -157,7 +158,7 @@
       </header>
       <div class="feats">
         <article class="feat glass reveal tilt"><div class="feat__ico">🔥</div><h3>Combo</h3><p>Enchaîne les tirages sans traîner : le combo grimpe jusqu'à 50 et double tes crédits.</p><div class="mini-combo"><b>COMBO 37</b><span>crédits ×1,74</span><i></i></div></article>
-        <article class="feat glass reveal tilt"><div class="feat__ico">⛏️</div><h3>Pioches</h3><p>Chaque pioche multiplie ta chance. Une barre sous le bouton te montre combien il manque pour la suivante.</p></article>
+        <article class="feat glass reveal tilt"><div class="feat__ico">⛏️</div><h3>Frappes et événements</h3><p>Chaque frappe tire son multiplicateur, jusqu'au méga critique ×25. Et des événements surprises multiplient la chance de tout le monde… enfin, la tienne.</p></article>
         <article class="feat glass reveal tilt"><div class="feat__ico">⬆️</div><h3>Niveaux</h3><p>Chaque pixel donne de l'XP. Chaque niveau rapporte des crédits, et une pluie de confettis.</p><div class="mini-xp"><b>NIV. 12</b><span><i></i></span></div></article>
         <article class="feat glass reveal tilt"><div class="feat__ico">📅</div><h3>Défis du jour</h3><p>Un pixel qui n'existe qu'un jour par semaine, une chasse aux couleurs et un défi de fusion, renouvelés à minuit.</p></article>
         <article class="feat glass reveal tilt"><div class="feat__ico">📜</div><h3>Panthéon</h3><p>Les 50 légendes s'affichent en silhouettes dans ta collection, jusqu'à ce que tu les trouves.</p></article>
@@ -198,7 +199,7 @@
         <details><summary>C'est gratuit ?</summary><p>Oui, entièrement. Pas d'achat, pas de publicité, pas de compte : tout se gagne en jouant.</p></details>
         <details><summary>Où est gardée ma progression ?</summary><p>Dans ton navigateur, sur ton appareil. Le jeu sauvegarde tout seul toutes les quelques secondes. Si tu vides les données du site, ta collection est perdue.</p></details>
         <details><summary>Ça marche sur téléphone ?</summary><p>Oui. Tu peux même l'installer sur l'écran d'accueil depuis le menu de ton navigateur, et jouer hors ligne (le classement attend ton retour en ligne).</p></details>
-        <details><summary>Les chances sont-elles vraies ?</summary><p>Oui : 1 sur 2 pour Commun, 1 sur 15 000 pour Mythique, 1 sur 100 000 pour Divin, 1 sur 750 000 pour Transcendant… jusqu'à 1 sur 10 000 milliards pour ONE. Seule ta pioche les améliore, de la même façon à chaque tirage. La démo de cette page utilise la Pioche en or (×5).</p></details>
+        <details><summary>Les chances sont-elles vraies ?</summary><p>Oui : 1 sur 2 pour Commun, 1 sur 15 000 pour Mythique, 1 sur 100 000 pour Divin, 1 sur 750 000 pour Transcendant… jusqu'à 1 sur 10 000 milliards pour ONE. Ta pioche, la frappe de chaque tirage (×1 à ×25) et les événements aléatoires les multiplient. La démo de cette page utilise la Pioche en or (×5).</p></details>
         <details><summary>Il y a vraiment une infinité de pixels ?</summary><p>Presque : chaque pixel vient d'une graine parmi plus de 4 milliards par rareté, et chacune donne une silhouette, une texture, des couleurs et un nom différents. Seules les raretés au-delà de Transcendant sont limitées : ce sont les 50 légendes.</p></details>
         <details><summary>Comment entrer au classement ?</summary><p>Ouvre l'onglet Classement du jeu : ton profil (pseudo, statistiques, vitrine) est envoyé. Change ton pseudo dans l'onglet Profil.</p></details>
         <details><summary>Le jeu ne se lance pas ?</summary><p>Recharge la page, mets ton navigateur à jour, ou essaie Chrome, Firefox, Safari ou Edge.</p></details>
