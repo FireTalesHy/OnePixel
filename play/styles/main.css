@@ -911,6 +911,7 @@ html.lite #vignette, html.lite #fxlayer, html.lite .stage-fx, html.lite #bg { di
 .f-skip { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); color: #fff; background: #05040cd0; border-radius: 99px; padding: 8px 18px; font-size: 14px; white-space: nowrap; }
 .film-text.num .f-px { top: 43%; } .film-text.num .f-name { top: 72%; }
 .film-text.bas .f-px { top: 73%; } .film-text.bas .f-px .px-canvas { width: min(23vh, 44vw) !important; height: min(23vh, 44vw) !important; } .film-text.bas .f-name { top: 86.5%; padding: 5px 16px; } .film-text.bas .f-rar { top: 2.5%; font-size: min(8vw, 4.6vh); } .film-text.bas .f-new { top: 8%; }
+.film-text > .f-rar.long { font-size: min(10.2vw, 7vh); -webkit-text-stroke: .7px #ffffff8c; }
 .film-text.bas::before { height: 14%; }
 /* ---------- les Nombres ---------- */
 .numbers { margin-bottom: 14px; background: linear-gradient(160deg, #14102b, #2a1450 55%, #10203f) !important; color: #fff; border: 0 !important; } .numbers .muted { color: #cfc6ee; }

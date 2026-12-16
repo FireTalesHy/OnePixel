@@ -717,7 +717,7 @@ function revealFilm(r, hold, speed) {
       if (P.bas) box.classList.add('bas');
       if (num) box.classList.add('num');
       const fresh = r.newNumber ? `SECRET DÉCOUVERT` : r.newLegend ? `NOUVELLE LÉGENDE · ${S.legends.length} / ${LEGENDS.length}` : 'NOUVEAU !';
-      box.innerHTML = `<div class="f-rar rtxt" data-r="${isAnom ? 'mythic' : r.rarity}">${num ? `NOMBRE ${num.num}` : isAnom ? 'ANOMALIE' : R.name.toUpperCase()}</div>${r.isNew ? `<div class="f-new">${fresh}</div>` : ''}<div class="f-px"></div>
+      box.innerHTML = `<div class="f-rar rtxt ${!num && !isAnom && R.name.length > 10 ? 'long' : ''}" data-r="${isAnom ? 'mythic' : r.rarity}">${num ? `NOMBRE ${num.num}` : isAnom ? 'ANOMALIE' : R.name.toUpperCase()}</div>${r.isNew ? `<div class="f-new">${fresh}</div>` : ''}<div class="f-px"></div>
       <div class="f-name"><b>${esc(nameOf(r.id, r.anomaly))}</b>${num ? `<span>${esc(num.desc)}</span>` : ''}<span>${r.anomaly ? `⚠ ${ANOMALY_BY_ID[r.anomaly].name} · ` : ''}${r.effect && r.effect !== 'none' ? `${EFFECT_BY_ID[r.effect].name} · ` : ''}${r.replay ? 'Dans ta collection' : r.fused ? 'Né d\'une fusion' : `1 chance sur ${fmt(oddsOfPx(px))}`}</span><span class="f-hint"></span></div>`;
       box.querySelector('.f-px').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 220, { bare: true }));
       sfx.boom(r.tier); st.timers.push(setTimeout(() => sfx.reveal(Math.max(r.tier, 3)), 120), setTimeout(() => { const q = box.querySelector('.f-hint'); if (q) q.textContent = 'Touchez pour continuer'; }, wait));
