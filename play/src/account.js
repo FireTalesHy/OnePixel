@@ -45,6 +45,14 @@ export async function refresh() {
   try { const d = await api('/auth'); if (!d.user) { token = null; user = null; } else user = d.user; changed(); } catch { /* hors ligne */ }
 }
 
+/** Compte host (équipe) : toujours demandé au serveur, jamais déduit de ce qui est enregistré sur l'appareil. */
+export async function isHost() {
+  if (!token) return false;
+  const d = await api('/auth');
+  if (d.user) { user = d.user; changed(); }
+  return d.user?.admin === true;
+}
+
 /**
  * Synchronise. Renvoie :
  *  { kind: 'pushed' } la progression de l'appareil est en ligne ;

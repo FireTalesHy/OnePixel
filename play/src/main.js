@@ -1,11 +1,12 @@
 import { RARITIES, RARITY_BY_ID, oddsLabel, gradAt, bigNum, MAX_TIER } from './data/rarities.js';
 import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_CHANCE } from './data/extras.js';
 import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICKAXES, multLabel, EVENT_CHECK_SECS, HOLD_MS, REBIRTH_PERKS } from './data/meta.js';
-import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, legendId } from './core/game.js';
-import { LEGEND_MIN_TIER } from './data/legends.js';
+import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, NUMBERS, legendId } from './core/game.js';
+import { LEGEND_MIN_TIER, NUMBER_RATE } from './data/legends.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed } from './core/procgen.js';
 import { cellsOf, pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
 import { perf, note, setLite } from './render/perf.js';
+import { plan, NUM_PLAN } from './render/plan.js';
 import { play as playFilm, preload as preloadFilms } from './render/film.js';
 import { Ritual } from './render/ritual.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
@@ -59,6 +60,8 @@ function rbx(text, rid, cls = '') {
   return `<div class="rbx ${cls}" data-r="${rid}">${L.map((c, i) => `<span class="rl" style="--i:${i};color:${gradAt(rid, n > 1 ? i / (n - 1) : 0.5)}" data-c="${c === ' ' ? '\u00a0' : esc(c)}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</div>`;
 }
 const titleSize = (tier) => Math.round(Math.min(78, 30 + tier * 3.2));
+/** Cote affichée d'un pixel : un Nombre est 42 fois plus rare qu'un ONE (1 sur 6, puis 7 nombres). */
+const oddsOfPx = (px) => RARITY_BY_ID[px.rarity].odds * (px.num ? NUMBER_RATE * NUMBERS.length : 1);
 const nameOf = (id, anomaly) => (anomaly === 'unreadable' ? scramble(genesOf(id).name) : genesOf(id).name);
 
 // ---------- interface commune ----------
@@ -385,7 +388,14 @@ function applyCalm() {
   const y = scrollY; render(); scrollTo(0, y);
 }
 /** Mode fluide : les vidéos des raretés à portée se téléchargent en avance, des plus courantes aux plus rares. */
-const warmFilms = () => { if (!perf.lite || (calm() && !S.settings.animOn?.length)) return; const top = Math.min(MAX_TIER, Math.max(S.runBest, 3) + 2); preloadFilms([...Array.from({ length: top - 2 }, (_, i) => String(i + 3)).reverse(), ...(top >= 18 ? ['18b'] : []), ...(top >= MAX_TIER ? ['rebirth'] : [])]); };
+const warmFilms = () => {
+  if (calm() && !S.settings.animOn?.length) return;
+  const top = Math.min(MAX_TIER, Math.max(S.runBest, 3) + 2), from = perf.lite ? 3 : 15, L = [];
+  for (let t = top; t >= from; t--) L.push(String(t), ...(t === 18 ? ['18b'] : []));
+  if (top >= 14) L.push(...NUMBERS.map((n) => n.key));
+  if (top >= MAX_TIER && perf.lite) L.push('rebirth');
+  preloadFilms(L);
+};
 setTimeout(warmFilms, 1500);
 perf.onChange = () => { warmFilms(); startBg(); gfx.dirty = true; const c = $('#lite'); if (c) c.checked = perf.lite; };
 sysCalm.addEventListener?.('change', () => { if (S.settings.calm == null) applyCalm(); });
@@ -435,11 +445,11 @@ function showResults(res, fresh = true) {
   if (top.tier >= 1) big.append(h(`<div class="sun ${fresh ? 'go' : ''}" data-r="${top.rarity}"></div>`));
   big.append(c, bigPick());
   info.dataset.r = top.rarity;
-  info.innerHTML = `<div class="rar-title ${fresh ? 'slam' : ''}" style="--fs:${titleSize(top.tier)}px">${rbx(R.name.toUpperCase(), top.rarity, top.tier >= 5 ? 'hot' : '')}</div>
+  info.innerHTML = `<div class="rar-title ${fresh ? 'slam' : ''}" style="--fs:${titleSize(top.tier)}px">${rbx(px.num ? `NOMBRE ${px.num.num}` : R.name.toUpperCase(), top.rarity, top.tier >= 5 ? 'hot' : '')}</div>
     <div class="nm-small">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / ${LEGENDS.length}</span> ` : ''}${esc(nameOf(top.id, top.anomaly))}</div>
-    <div class="tags"><span class="odds-chip">${top.tier ? `1 chance sur ${fmt(R.odds)}` : '1 chance sur 2'}</span>${top.effect !== 'none' ? `<span class="tag">${EFFECT_BY_ID[top.effect].name}</span>` : ''}${top.anomaly ? `<span class="tag anom">⚠ ${ANOMALY_BY_ID[top.anomaly].name}</span>` : ''}${top.daily ? '<span class="tag gold">📅 Pixel du jour</span>' : ''}</div>`;
+    <div class="tags"><span class="odds-chip">${top.tier ? `1 chance sur ${fmt(oddsOfPx(px))}` : '1 chance sur 2'}</span>${top.effect !== 'none' ? `<span class="tag">${EFFECT_BY_ID[top.effect].name}</span>` : ''}${top.anomaly ? `<span class="tag anom">⚠ ${ANOMALY_BY_ID[top.anomaly].name}</span>` : ''}${top.daily ? '<span class="tag gold">📅 Pixel du jour</span>' : ''}</div>`;
   if (fresh && top.isNew) {
-    const sig = h(`<div class="newsig"><div style="--fs:${Math.round(BIG() * 0.17)}px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${top.newLegend ? `Légende découverte · ${S.legends.length} / ${LEGENDS.length}` : `Premier pixel ${R.name}`}</span></div>`);
+    const sig = h(`<div class="newsig"><div style="--fs:${Math.round(BIG() * 0.17)}px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${top.newNumber ? `Nombre découvert · ${S.numbers.length} / ${NUMBERS.length}` : top.newLegend ? `Légende découverte · ${S.legends.length} / ${LEGENDS.length}` : `Premier pixel ${R.name}`}</span></div>`);
     big.append(sig);
   }
   for (const r of res) {
@@ -669,34 +679,55 @@ const letters = (txt, rid, d0 = 0) => {
   const n = txt.length;
   return [...txt].map((ch, i) => `<span style="color:${rid ? gradAt(rid, n > 1 ? i / (n - 1) : 0.5) : '#ff6bd5'};animation-delay:${d0 + i * 0.05}s, ${0.8 + i * 0.07}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
 };
-/** Mode fluide : une vidéo toute prête et du texte, rien d'autre ne tourne. */
+/** Grandes animations en vidéo : le film, quelques textes, et rien d'autre ne tourne. */
 let film = null;
-function filmStage(name, rate, onBoom) {
+function filmStage(name, opts) {
   const el = $('#reveal');
   clearTimeout(autoTimer); film?.stop(); ritual?.stop(); ritual = null; overlayFX?.stop(); gfx.stop(); stageFX?.stop();
-  el.innerHTML = '<div class="film-text"></div>'; el.className = 'filmed'; el.hidden = false;
+  el.innerHTML = '<div class="film-text"></div><div class="f-skip" hidden></div>'; el.className = 'filmed'; el.hidden = false;
   document.documentElement.classList.add('showing');
-  film = playFilm(el, name, { rate, onBoom });
-  return el.querySelector('.film-text');
+  film = playFilm(el, name, opts);
+  // un premier toucher prévient, le second passe à la fin : on ne rate plus une animation par accident
+  const sk = el.querySelector('.f-skip'); let armed = 0;
+  return { box: el.querySelector('.film-text'), skip: (direct) => { if (direct || performance.now() - armed < 2600) { sk.hidden = true; film?.skip(); return; } armed = performance.now(); sk.textContent = 'Touche encore pour passer'; sk.hidden = false; setTimeout(() => { if (performance.now() - armed > 2500) sk.hidden = true; }, 2600); } };
+}
+/** Textes pendant le film : l'incantation phrase par phrase, puis la montée de Commun jusqu'à la rareté. */
+function filmWords(box, chant, steps) {
+  let line = -1, step = -1;
+  return (t) => {
+    const l = chant.findIndex((c) => t >= c.at && t < c.to);
+    if (l !== line) { line = l; box.querySelector('.f-chant')?.remove(); if (l >= 0) { box.append(h(`<div class="f-chant" style="--d:${(chant[l].to - chant[l].at).toFixed(2)}s">« ${esc(chant[l].text)} »</div>`)); sfx.whoosh(); } }
+    let k = -1; while (k + 1 < steps.length && t >= steps[k + 1]) k++;
+    if (k !== step) { step = k; box.querySelector('.f-step')?.remove(); if (k >= 0) { box.append(h(`<div class="f-step" style="--s:${(0.7 + (0.5 * k) / steps.length).toFixed(2)}"><span class="rtxt" data-r="${RARITIES[k].id}">${RARITIES[k].name.toUpperCase()}</span></div>`)); sfx.step(k); } }
+  };
 }
 function revealFilm(r, hold, speed) {
-  const R = RARITY_BY_ID[r.rarity], isAnom = r.anomaly && r.tier < 4, px = genesOf(r.id), el = $('#reveal');
+  const px = genesOf(r.id), num = px.num, R = RARITY_BY_ID[r.rarity], isAnom = r.anomaly && r.tier < 4, el = $('#reveal');
   el.style.setProperty('--rc', isAnom ? '#ff6bd5' : R.color);
-  const st = revealState = { phase: 'film', timers: [], raf: 0 }, wait = hold || HOLD_MS * holdScale;
-  let shownAt = 0;
-  const box = filmStage(r.tier === 18 && px.legend?.n === 2 ? '18b' : String(Math.max(3, r.tier)), Math.min(2, 1 / Math.max(0.5, speed)), () => {
-    if (revealState !== st) return;
-    shownAt = performance.now();
-    box.innerHTML = `<div class="f-rar rtxt" data-r="${isAnom ? 'mythic' : r.rarity}">${isAnom ? 'ANOMALIE' : R.name.toUpperCase()}</div>${r.isNew ? `<div class="f-new">${r.newLegend ? `NOUVELLE LÉGENDE · ${S.legends.length} / ${LEGENDS.length}` : 'NOUVEAU !'}</div>` : ''}<div class="f-px"></div>
-      <div class="f-name"><b>${esc(nameOf(r.id, r.anomaly))}</b><span>${r.anomaly ? `⚠ ${ANOMALY_BY_ID[r.anomaly].name} · ` : ''}${r.effect && r.effect !== 'none' ? `${EFFECT_BY_ID[r.effect].name} · ` : ''}${r.fused ? 'Né d\'une fusion' : `1 chance sur ${fmt(R.odds)}`}</span><span class="f-hint"></span></div>`;
-    box.querySelector('.f-px').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 220, { bare: true }));
-    sfx.boom(r.tier); st.timers.push(setTimeout(() => sfx.reveal(Math.max(r.tier, 3)), 120), setTimeout(() => { const q = box.querySelector('.f-hint'); if (q) q.textContent = 'Touchez pour continuer'; }, wait));
+  const st = revealState = { phase: 'film', timers: [], raf: 0 }, wait = hold || HOLD_MS * holdScale, tier = Math.max(3, r.tier);
+  const P = num ? NUM_PLAN[num.key] : plan(tier), chant = num ? P.chant.map(([text, at, to]) => ({ text, at, to })) : P.chant;
+  let shownAt = 0, words = null;
+  const { box, skip } = filmStage(num ? num.key : r.tier === 18 && px.legend?.n === 2 ? '18b' : String(tier), {
+    boom: P.boom, rate: tier >= 8 ? 1 : Math.min(1.8, 1 / Math.max(0.55, speed)), onTick: (t) => words?.(t), onBoom: () => {
+      if (revealState !== st) return;
+      shownAt = performance.now();
+      if (P.bas) box.classList.add('bas');
+      if (num) box.classList.add('num');
+      const fresh = r.newNumber ? `NOUVEAU NOMBRE · ${S.numbers.length} / ${NUMBERS.length}` : r.newLegend ? `NOUVELLE LÉGENDE · ${S.legends.length} / ${LEGENDS.length}` : 'NOUVEAU !';
+      box.innerHTML = `<div class="f-rar rtxt" data-r="${isAnom ? 'mythic' : r.rarity}">${num ? `NOMBRE ${num.num}` : isAnom ? 'ANOMALIE' : R.name.toUpperCase()}</div>${r.isNew ? `<div class="f-new">${fresh}</div>` : ''}<div class="f-px"></div>
+      <div class="f-name"><b>${esc(nameOf(r.id, r.anomaly))}</b>${num ? `<span>${esc(num.desc)}</span>` : ''}<span>${r.anomaly ? `⚠ ${ANOMALY_BY_ID[r.anomaly].name} · ` : ''}${r.effect && r.effect !== 'none' ? `${EFFECT_BY_ID[r.effect].name} · ` : ''}${r.replay ? 'Dans ta collection' : r.fused ? 'Né d\'une fusion' : `1 chance sur ${fmt(oddsOfPx(px))}`}</span><span class="f-hint"></span></div>`;
+      box.querySelector('.f-px').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 220, { bare: true }));
+      sfx.boom(r.tier); st.timers.push(setTimeout(() => sfx.reveal(Math.max(r.tier, 3)), 120), setTimeout(() => { const q = box.querySelector('.f-hint'); if (q) q.textContent = 'Touchez pour continuer'; }, wait));
+    },
   });
+  words = filmWords(box, chant, num ? [] : P.steps);
   sfx.whoosh();
-  el.onclick = () => { if (!shownAt) film?.skip(); else if (performance.now() - shownAt > Math.max(400, wait)) closeReveal(); };
+  el.onclick = () => { if (!shownAt) skip(tier < 8); else if (performance.now() - shownAt > Math.max(400, wait)) closeReveal(); };
 }
+/** Raretés absolues et Nombres : toujours en vidéo, sur tous les appareils. */
+const filmed = (r) => perf.lite || r.tier >= 15 || !!genesOf(r.id).num;
 function reveal(r, hold = 0, speed = 1) {
-  if (perf.lite) { revealFilm(r, hold, speed); return; }
+  if (filmed(r)) { revealFilm(r, hold, speed); return; }
   const sp = Math.max(0.3, Math.min(1, speed)), later = (fn, ms) => setTimeout(fn, ms * sp);
   clearTimeout(autoTimer);
   const R = RARITY_BY_ID[r.rarity];
@@ -862,16 +893,26 @@ function viewCol() {
   const el = h(`<section>
     <div class="row"><div class="grow"><h2>Collection</h2><p class="muted">${S.inv.length} / ${cap} places · ${fmt(S.stats.gens)} pixels générés depuis le début</p><div class="bar" style="max-width:420px;margin-top:6px"><i style="width:${(S.inv.length / cap) * 100}%"></i></div></div>
       <div class="row"><button class="btn primary" id="xp0">⚡ Fusion express</button><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
+    <section class="panel numbers"><div class="row"><b class="grow">🔢 Les Nombres</b><span class="muted small">${S.numbers.length} / ${NUMBERS.length}</span></div><p class="muted small">Même niveau que ONE, mais encore plus rares : quand un ONE apparaît, il a 1 chance sur ${NUMBER_RATE} d'être l'un d'eux. Touche un Nombre trouvé pour revoir son animation.</p><div class="num-grid" id="nums"></div></section>
     <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les ${LEGENDS.length} légendes</b> <span class="muted small">· ${S.legends.length} / ${LEGENDS.length} découvertes · une pyramide : 1 AU-DELÀ, 2 OMÉGA, 3 Néant Absolu, 5 Multivers… jusqu'aux 233 Célestes</span></summary><div class="pgrid" id="pgrid"></div></details>
     <div class="filters" id="rf"></div>
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
     <div class="grid" id="grid"></div>
   </section>`);
+  const ng = el.querySelector('#nums');
+  for (const n of NUMBERS) {
+    const id = legendId(n), ok = S.numbers.includes(id);
+    const c = h(`<button type="button" class="num-card ${ok ? 'got' : ''}" data-k="${n.key}" ${ok ? '' : 'disabled'}><span class="nc-px"></span><b>${ok ? esc(n.name) : '???'}</b><small>${ok ? `${esc(n.desc)}` : 'À trouver'}</small>${ok ? '<i>▶ Revoir</i>' : ''}</button>`);
+    c.querySelector('.nc-px').append(pixelCanvas(it(id), 92, { animate: ok, bare: true, lazy: true }));
+    if (ok) c.onclick = () => { if (busy || !$('#reveal').hidden) return; reveal({ id, tier: n.tier, rarity: RARITIES[n.tier].id, effect: 'none', anomaly: '', isNew: false, replay: true }); };
+    ng.append(c);
+  }
+  const isNum = (x) => !!genesOf(x.id).num, nums = new Set(S.inv.filter((x) => tierOf(x.id) === 14 && isNum(x)).map((x) => x.u));
   const rf = el.querySelector('#rf'), all = Array(RARITIES.length).fill(0);
-  for (const x of S.inv) all[tierOf(x.id)]++;
-  for (const r of [{ id: 'all', name: 'Toutes' }, ...[...RARITIES].reverse()]) {
-    const k = r.id === 'all' ? S.inv.length : all[RARITIES.indexOf(r)];
-    const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${r.id !== 'all' ? `data-r="${r.id}"` : ''}>${r.id !== 'all' ? `<span class="rtxt">${r.name}</span>` : r.name} <small>${k}</small></button>`);
+  for (const x of S.inv) if (!nums.has(x.u)) all[tierOf(x.id)]++;
+  for (const r of [{ id: 'all', name: 'Toutes' }, ...(nums.size ? [{ id: 'num', name: '🔢 Nombres' }] : []), ...[...RARITIES].reverse()]) {
+    const k = r.id === 'all' ? S.inv.length : r.id === 'num' ? nums.size : all[RARITIES.indexOf(r)];
+    const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${RARITY_BY_ID[r.id] ? `data-r="${r.id}"` : ''}>${RARITY_BY_ID[r.id] ? `<span class="rtxt">${r.name}</span>` : r.name} <small>${k}</small></button>`);
     b.onclick = () => { colState.rarity = r.id; colState.n = 0; render(); };
     rf.append(b);
   }
@@ -906,7 +947,7 @@ function viewCol() {
   if (pan.open) buildPantheon();
   pan.addEventListener('toggle', () => { if (pan.open) buildPantheon(); });
   const grid = el.querySelector('#grid');
-  let list = S.inv.filter((x) => colState.rarity === 'all' || RARITIES[tierOf(x.id)].id === colState.rarity);
+  let list = S.inv.filter((x) => colState.rarity === 'all' || (colState.rarity === 'num' ? nums.has(x.u) : !nums.has(x.u) && RARITIES[tierOf(x.id)].id === colState.rarity));
   list = [...list].sort((a, b) => colState.sort === 'new' ? b.u - a.u : colState.sort === 'fav' ? (b.f - a.f) || (tierOf(b.id) - tierOf(a.id)) : (tierOf(b.id) - tierOf(a.id)) || (b.u - a.u));
   paged(grid, list, card, colState.n, (n) => { colState.n = n; });
   if (!list.length) grid.append(h('<div class="empty">Rien ici pour l\'instant. Va générer !</div>'));
@@ -915,7 +956,8 @@ function viewCol() {
 function card(x) {
   const px = genesOf(x.id), size = px.tier >= 8 ? 120 : px.tier >= 5 ? 96 : px.tier >= 3 ? 76 : 64;
   const c = h(`<button class="card ${px.tier >= 8 ? 'xl' : px.tier >= 5 ? 'lg' : ''}" data-r="${px.rarity}">${x.f ? '<span class="fav">★</span>' : ''}${x.k ? '<span class="fav past" title="Souvenir d\'une vie passée">♻</span>' : ''}${x.a ? '<span class="cnt">⚠</span>' : ''}</button>`);
-  c.append(pixelCanvas(it(x.id, { effect: x.e, anomaly: x.a }), size, { animate: px.tier >= 5, lazy: true }), h(`<span class="nm">${esc(nameOf(x.id, x.a))}</span>`), h(`<span class="rar">${RARITY_BY_ID[px.rarity].name}</span>`));
+  c.append(pixelCanvas(it(x.id, { effect: x.e, anomaly: x.a }), size, { animate: px.tier >= 5, lazy: true }), h(`<span class="nm">${esc(nameOf(x.id, x.a))}</span>`), h(`<span class="rar">${px.num ? `NOMBRE ${px.num.num}` : RARITY_BY_ID[px.rarity].name}</span>`));
+  if (px.num) c.classList.add('number');
   c.onclick = () => openPixel(x);
   return c;
 }
@@ -926,7 +968,7 @@ function openPixel(x) {
     <div class="detail"><div class="bigd"></div>
       <div class="grow"><h2>${esc(nameOf(x.id, x.a))}</h2>${rarityTag(px.rarity)} ${x.a ? `<span class="tag anom">⚠ ${ANOMALY_BY_ID[x.a].name}</span>` : ''}
         <dl class="kv">
-          <dt>Chance</dt><dd>${px.tier ? `1 sur ${fmt(R.odds)}` : '1 sur 2'}</dd>
+          <dt>Chance</dt><dd>${px.tier ? `1 sur ${fmt(oddsOfPx(px))}` : '1 sur 2'}</dd>
           <dt>Couleur</dt><dd>${esc(px.colorName)}</dd>
           <dt>Taille</dt><dd>${px.G} × ${px.G} cases · ${px.pal.length} teintes · ${px.layers.length} motif${px.layers.length > 1 ? 's' : ''}${px.animated ? ' animé' + (px.layers.length > 1 ? 's' : '') : ''}</dd>
           <dt>Effet</dt><dd>${EFFECT_BY_ID[x.e]?.name || 'Aucun'}</dd>
@@ -1095,7 +1137,7 @@ function viewPick() {
 /** Animation de fusion : les 5 pixels tourbillonnent, des pixels au hasard défilent, puis le nouveau tombe. */
 function fuseAnim(parents, res, done) {
   clearTimeout(autoTimer);
-  if (!fuseShow() || animOff(res.tier)) { // pas d'animation de fusion : l'ouverture choisie, ou le résultat tout simple
+  if (done !== animationMenu && (!fuseShow() || animOff(res.tier))) { // pas d'animation de fusion : l'ouverture choisie, ou le résultat tout simple
     if (opens(res.tier)) { onRevealClose = done; reveal(res); return; }
     sfx.fuse(); done();
     const el = h(`<div class="express-sum"><h2>⚗️ Fusion réussie !</h2><div class="best"></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="ok">Super !</button></div></div>`);
@@ -1120,7 +1162,7 @@ function fuseAnim(parents, res, done) {
     finished = true; cancelAnimationFrame(raf);
     revealState = null;
     reveal(res);
-    const st = revealState; if (st) { st.timers.forEach(clearTimeout); burstReveal(res, $('#reveal .box')); }
+    const st = revealState; if (st?.phase === 'ladder') { st.timers.forEach(clearTimeout); burstReveal(res, $('#reveal .box')); }
     onRevealClose = done;
   };
   $('#reveal').onclick = end;
@@ -1221,7 +1263,7 @@ function askRebirth() {
   const n = S.rebirths + 1, perk = REBIRTH_PERKS.find((p) => p.at === n), fav = S.inv.filter((x) => x.f).length;
   const el = h(`<div class="rb-ask"><h2>🔥 Renaître ?</h2><p>Tu commences ta vie n° <b>${n + 1}</b>. C'est définitif.</p>
     <div class="rb-cols"><div><b>Tu gagnes pour toujours</b><ul><li>Crédits ${times(game.rebirthCredits())} → <b>${times(game.rebirthCredits(n))}</b></li><li>Chance ${times(game.rebirthLuck())} → <b>${times(game.rebirthLuck(n))}</b></li>${perk ? `<li>${perk.icon} ${perk.desc}</li>` : ''}</ul></div>
-    <div><b>Tu gardes</b><ul><li>Atelier, niveau et badges</li><li>Panthéon, anomalies et vitrine</li><li>Tes ${fav} favoris, en souvenirs (plus fusionnables)</li></ul></div>
+    <div><b>Tu gardes</b><ul><li>Atelier, niveau et badges</li><li>Panthéon, Nombres, anomalies et vitrine</li><li>Tes ${fav} favoris, en souvenirs (plus fusionnables)</li></ul></div>
     <div class="lose"><b>Tu perds</b><ul><li>Ta pioche et tes crédits</li><li>Les ${fmt(S.inv.length - fav)} autres pixels</li></ul></div></div>
     <p class="small muted">Les pioches coûteront un peu plus cher à chaque vie. Mets en favori les pixels que tu veux garder avant de renaître.</p>
     <div class="row" style="justify-content:center"><button class="btn" id="no">Pas encore</button><button class="btn primary" id="yes">🔥 RENAÎTRE</button></div></div>`);
@@ -1230,23 +1272,23 @@ function askRebirth() {
   modal(el);
 }
 /** La renaissance en grand : le rituel, l'explosion, puis le nouveau chiffre. */
-function rebirthShow() {
-  const n = S.rebirths, perk = REBIRTH_PERKS.find((p) => p.at === n), done = () => { header(); go('profile'); scrollTo(0, 0); };
-  if (calm()) { done(); toast(`🔥 <b>Rebirth ${n}</b> ! Crédits ${times(game.rebirthCredits())} · Chance ${times(game.rebirthLuck())}`, 'gold'); return; }
+function rebirthShow(n = S.rebirths, after = null) {
+  const perk = REBIRTH_PERKS.find((p) => p.at === n), done = after || (() => { header(); go('profile'); scrollTo(0, 0); });
+  if (calm() && !after) { done(); toast(`🔥 <b>Rebirth ${n}</b> ! Crédits ${times(game.rebirthCredits(n))} · Chance ${times(game.rebirthLuck(n))}`, 'gold'); return; }
   if (perf.lite) {
     const st = revealState = { phase: 'film', timers: [], raf: 0 }; let shownAt = 0; onRevealClose = done; sfx.whoosh();
-    const box = filmStage('rebirth', 1, () => {
+    const { box, skip } = filmStage('rebirth', { boom: 4.2, onBoom: () => {
       if (revealState !== st) return;
       shownAt = performance.now(); sfx.boom(14); setTimeout(() => sfx.reveal(14), 150);
-      box.innerHTML = `<div class="rb-label big">REBIRTH</div><div class="f-px"><div class="rb-num huge" style="--len:${String(n).length}">${n}</div></div><div class="f-name"><b>${rbTitle()}</b><span>Crédits ${times(game.rebirthCredits())} · Chance ${times(game.rebirthLuck())}</span>${perk ? `<span>${perk.icon} ${perk.desc}</span>` : ''}<span class="f-hint">Touchez pour commencer ta nouvelle vie</span></div>`;
-    });
-    $('#reveal').onclick = () => { if (!shownAt) film?.skip(); else if (performance.now() - shownAt > HOLD_MS) closeReveal(); };
+      box.innerHTML = `<div class="rb-label big">REBIRTH</div><div class="f-px"><div class="rb-num huge" style="--len:${String(n).length}">${n}</div></div><div class="f-name"><b>${rbTitle(n)}</b><span>Crédits ${times(game.rebirthCredits(n))} · Chance ${times(game.rebirthLuck(n))}</span>${perk ? `<span>${perk.icon} ${perk.desc}</span>` : ''}<span class="f-hint">Touchez pour commencer ta nouvelle vie</span></div>`;
+    } });
+    $('#reveal').onclick = () => { if (!shownAt) skip(); else if (performance.now() - shownAt > HOLD_MS) closeReveal(); };
     return;
   }
   const box = openOverlay('#ff6a2b'), fx = overlayFX, cv = document.createElement('canvas'), CHARGE = 3600;
   cv.className = 'ritual'; $('#reveal').prepend(cv); $('#reveal').classList.add('cine');
   ritual = new Ritual(cv, { tier: MAX_TIER, rebirth: true, colors: ['#ff6a2b', '#ffd23f', '#ff2e63', '#ffffff'], charge: CHARGE / 1000, focus: 0.4 });
-  box.innerHTML = `<div class="rb-label big">REBIRTH</div><div class="rb-num huge" style="--len:${String(n - 1).length}">${n - 1}</div><div class="rb-after" hidden><div class="rb-title">${rbTitle()}</div><div class="rb-bonus"><span>Crédits <b>${times(game.rebirthCredits())}</b></span><span>Chance <b>${times(game.rebirthLuck())}</b></span></div>${perk ? `<p class="rb-next">${perk.icon} ${perk.desc}</p>` : ''}<div class="muted small hint">Touchez pour commencer ta nouvelle vie</div></div>`;
+  box.innerHTML = `<div class="rb-label big">REBIRTH</div><div class="rb-num huge" style="--len:${String(n - 1).length}">${n - 1}</div><div class="rb-after" hidden><div class="rb-title">${rbTitle(n)}</div><div class="rb-bonus"><span>Crédits <b>${times(game.rebirthCredits(n))}</b></span><span>Chance <b>${times(game.rebirthLuck(n))}</b></span></div>${perk ? `<p class="rb-next">${perk.icon} ${perk.desc}</p>` : ''}<div class="muted small hint">Touchez pour commencer ta nouvelle vie</div></div>`;
   const num = box.querySelector('.rb-num'), st = revealState = { phase: 'rebirth', timers: [], raf: 0 };
   onRevealClose = done; sfx.whoosh();
   num.classList.add('melt');
@@ -1463,6 +1505,34 @@ function accountUI() {
   const card = $('#acct-card');
   if (card) card.replaceWith(accountCard());
 }
+/** Réservé aux comptes host : revoir toutes les animations, même sans avoir les pixels. La sauvegarde n'est jamais touchée. */
+let showVideo = false;
+async function openAnimations() {
+  let ok = false;
+  try { ok = await account.isHost(); } catch { toast('Impossible de vérifier ton compte : il faut être connecté à internet.'); return; }
+  if (!ok) { toast('Réservé aux comptes host.'); accountUI(); return; }
+  animationMenu();
+}
+function animationMenu() {
+  const el = h(`<div class="anims"><h2>🎬 Animations</h2><p class="muted small">Compte host : tout est visible, même ce que tu n'as pas débloqué. Rien n'est ajouté à ta collection.</p>
+    ${perf.lite ? '' : `<label class="switch"><input type="checkbox" id="as-video" ${showVideo ? 'checked' : ''}> Voir la version tablette (vidéo) d'Épique à ONE</label>`}
+    <h3>Les Nombres</h3><div class="an-grid" id="an-num"></div><h3>Raretés</h3><div class="an-grid" id="an-rar"></div><h3>Autres</h3><div class="an-grid" id="an-etc"></div>
+    <h3>Un pixel précis</h3><div class="row"><input id="an-q" list="an-l" placeholder="Nom d'une légende ou d'un Nombre" class="grow"><datalist id="an-l">${[...NUMBERS, ...LEGENDS].map((l) => `<option value="${esc(l.name)}">`).join('')}</datalist><button class="btn primary" id="an-go">▶ Voir</button></div></div>`);
+  const play = (id) => { const g = genesOf(id); closeModal(); onRevealClose = animationMenu; (showVideo ? revealFilm : reveal)({ id, tier: g.tier, rarity: g.rarity, effect: 'none', anomaly: '', isNew: false, replay: true }, HOLD_MS, 1); };
+  const add = (box, name, rid, fn) => { const b = h(`<button type="button" class="btn an-b">▶ <span class="${rid ? 'rtxt' : ''}" ${rid ? `data-r="${rid}"` : ''}>${name}</span></button>`); b.onclick = fn; el.querySelector(box).append(b); };
+  const any = (l) => l[Math.floor(Math.random() * l.length)];
+  for (const n of NUMBERS) add('#an-num', `${n.num} · ${esc(n.name)}`, '', () => play(legendId(n)));
+  for (let t = MAX_TIER; t >= 3; t--) {
+    const l = LEGENDS.filter((x) => x.tier === t);
+    if (t === 18) l.forEach((x, i) => add('#an-rar', `OMÉGA ${i ? 'ω' : 'Ω'}`, 'omega', () => play(legendId(x)))); else add('#an-rar', RARITIES[t].name, RARITIES[t].id, () => play(l.length ? legendId(any(l)) : pixelId(t, randomSeed())));
+  }
+  add('#an-etc', '🔥 Rebirth', '', () => { closeModal(); rebirthShow(S.rebirths + 1, animationMenu); });
+  add('#an-etc', '⚗️ Fusion', '', () => { closeModal(); const res = { id: pixelId(7, randomSeed()), tier: 7, rarity: RARITIES[7].id, effect: 'none', anomaly: '', isNew: false, fused: true }; fuseAnim(Array.from({ length: FUSE_COUNT }, () => ({ id: pixelId(6, randomSeed()) })), res, animationMenu); });
+  const v = el.querySelector('#as-video'); if (v) v.onchange = () => { showVideo = v.checked; };
+  const go = () => { const q = el.querySelector('#an-q').value.trim().toLowerCase(), l = [...NUMBERS, ...LEGENDS].find((x) => x.name.toLowerCase() === q) || [...NUMBERS, ...LEGENDS].find((x) => q && x.name.toLowerCase().includes(q)); if (l) play(legendId(l)); else toast('Aucun pixel de ce nom.'); };
+  el.querySelector('#an-go').onclick = go; el.querySelector('#an-q').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  modal(el);
+}
 function accountCard() {
   const u = account.current();
   const el = h(`<div class="panel acct-card" id="acct-card">
@@ -1470,8 +1540,9 @@ function accountCard() {
     <div class="grow">${u
       ? `<b>Connecté : ${esc(u.name || u.email)}</b><p class="muted small">Ta progression est sauvegardée dans ton compte GameBank${cloudState.at ? ` (dernier envoi à ${new Date(cloudState.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : ''}. Connecte-toi sur un autre appareil pour la retrouver.${cloudState.msg ? ` <br><span class="warn">${esc(cloudState.msg)}</span>` : ''}</p>`
       : '<b>Garde ta progression</b><p class="muted small">Connecte-toi avec un compte GameBank (gratuit) : tes pixels, ta pioche et ton niveau sont sauvegardés en ligne, et tu les retrouves sur n\'importe quel appareil.</p>'}</div>
-    <div class="row">${u ? '<button class="btn small" data-a="sync">☁️ Synchroniser</button><button class="btn small" data-a="out">Se déconnecter</button>' : '<button class="btn primary" data-a="in">Se connecter</button>'}</div></div>`);
+    <div class="row">${u ? '<button class="btn small" data-a="sync">☁️ Synchroniser</button><button class="btn small" data-a="out">Se déconnecter</button>' + (u.admin ? '<button class="btn small gold" data-a="anim">🎬 Animations</button>' : '') : '<button class="btn primary" data-a="in">Se connecter</button>'}</div></div>`);
   el.querySelector('[data-a=in]')?.addEventListener('click', () => openAccount());
+  el.querySelector('[data-a=anim]')?.addEventListener('click', openAnimations);
   el.querySelector('[data-a=sync]')?.addEventListener('click', () => cloudSync());
   el.querySelector('[data-a=out]')?.addEventListener('click', async () => { await cloudFlush(); account.logout(); cloudState = { at: 0, msg: '' }; toast('Déconnecté. Ta progression reste aussi sur cet appareil.'); accountUI(); });
   return el;

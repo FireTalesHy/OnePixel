@@ -192,7 +192,7 @@ test('les légendes forment une pyramide (Fibonacci), fixes, nommées et toujour
   for (let i = 1; i < LEGENDS.length; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
   for (const l of LEGENDS) { const g = genesOf(legendId(l)); assert.equal(g.name, l.name); assert.equal(g.legend, l); }
   const g = game(9); g.s.pick = 29; const got = new Set();
-  for (let i = 0; i < 3000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (p.tier >= 8) { assert.ok(genesOf(r.id).legend, 'au-dessus de Transcendant : une légende'); got.add(r.id); } }
+  for (let i = 0; i < 3000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (p.tier >= 8) { assert.ok(genesOf(r.id).legend || genesOf(r.id).num, 'au-dessus de Transcendant : une légende'); got.add(r.id); } }
   assert.ok(got.size > 5);
   const r = g.add({ id: legendId(LEGENDS[20]), effect: 'none', anomaly: '' });
   assert.ok(r.newLegend && r.isNew); assert.ok(!g.add({ id: legendId(LEGENDS[20]), effect: 'none', anomaly: '' }).newLegend);
@@ -275,4 +275,13 @@ test('rebirth : possible avec la dernière rareté, remet la partie à zéro et 
   g.forceTier = MAX_TIER; g.generate(); g.rebirth(); assert.equal(g.s.pick, 4, 'deuxième renaissance : Pioche en or');
   // une partie d'avant les renaissances qui a déjà AU-DELÀ peut renaître tout de suite
   const old = JSON.parse(JSON.stringify(g.s)); delete old.runBest; delete old.rebirths; assert.ok(new Game(validateSave(old)).canRebirth());
+});
+
+test('les Nombres : niveau ONE, plus rares, protégés, gardés dans une collection à part', async () => {
+  const { NUMBERS } = await import('../play/src/core/game.js');
+  assert.equal(NUMBERS.length, 7);
+  for (const n of NUMBERS) { const g = genesOf(legendId(n)); assert.equal(g.num, n); assert.equal(g.tier, 14); assert.equal(g.legend, null); assert.ok(g.mask.some((m) => m === 1) && g.mask.some((m) => m === 2)); }
+  const g = game(3); g.s.upgrades.storage = 8; let k = 0; for (let i = 0; i < 1200; i++) { g.forceTier = 14; if (genesOf(g.rollOne().id).num) k++; } assert.ok(k > 130 && k < 280, `environ 1 sur 6 (${k})`);
+  const r = g.add({ id: legendId(NUMBERS[0]), effect: 'none', anomaly: '' }); assert.ok(r.newNumber && r.isNew); assert.ok(g.s.inv.at(-1).f, 'favori tout de suite'); assert.ok(!g.add({ id: legendId(NUMBERS[0]), effect: 'none', anomaly: '' }).newNumber);
+  assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).numbers, g.s.numbers); assert.equal(g.s.legends.length, 0);
 });

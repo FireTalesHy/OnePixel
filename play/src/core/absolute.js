@@ -157,3 +157,26 @@ export function outline(G, zone, out = new Uint8Array(G * G)) {
   for (let j = 0, q = 0; j < G; j++) for (let i = 0; i < G; i++, q++) out[q] = !zone[q] ? 0 : i && j && i < G - 1 && j < G - 1 && zone[q - 1] && zone[q + 1] && zone[q - G] && zone[q + G] ? 1 : 2;
   return out;
 }
+
+// ---------- LES NOMBRES (niveau ONE) : le symbole, dans la même matière que les autres pixels ----------
+const NG = 30, GLYPHS = {'sept': '0.0.1ffffc0.1ffffc0.1ffffc0.1ffffc0.1ffffc0.1c00380.1c00780.1c00700.1800f00.e00.1e00.1e00.3c00.3c00.7800.7800.f000.f000.1e000.1e000.3c000.3c000.38000.78000.70000.f0000.0.0', 'pi': '0.0.0.0.0.ffffffc.ffffffc.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.1fc0fe0.fff3ffc.fff3ffc.0.0.0.0.0', 'phi': '0.0.0.303f00.f0ffc0.1e1f3e0.3e1f1f0.7e3f1f8.fc3f0f8.fc3f0fc.fc3f0fc.fc3f0fc.fc3f0fc.fc3f0fc.fc3f0fc.7e3f1f8.3e3f1f0.3f3f3f0.1ffffc0.7fff80.3f000.3f000.3f000.3f000.3f000.3f000.3f000.0.0.0', 'expo': '0.0.ffc00.3fff00.7fff80.1fe1fc0.1fc0fe0.3fc0ff0.7f807f0.7f807f8.7f807f8.ff807f8.ff807fc.ffffffc.ffffffc.ffffffc.ff80000.ff80000.ff80000.ff80000.7fc0078.7fc0078.3fc00f0.3fe00f0.1ff01e0.ffffc0.3fff80.ffc00.0.0', 'imag': '0.0.3c000.3e000.7e000.7e000.7e000.3c000.0.0.1fe000.1ff000.7f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.3f000.1ffc00.1ffc00.0.0', 'treize': '0.0.0.0.1e01fe0.3e03ff0.7e030f8.de03078.9e03078.1e00078.1e00078.1e00078.1e000f0.1e003e0.1e007e0.1e000f8.1e00078.1e0007c.1e0003c.1e0003c.1e0203c.1e0207c.1e0307c.1e030f8.ffc3ff0.7fc1fe0.0.0.0.0', 'erreur': '0.0.0.0.0.0.e1e038.1e1f078.1e3f078.1e33078.3e738f8.3e738f8.6e739b8.6e739b8.4e739b8.ce73b38.ce73b38.ff73bfc.ff73bfc.ff333fc.e3f038.e1f038.c1e038.0.0.0.0.0.0.0'};
+const NUM_DUO = {
+  sept: [[[255, 80, 30], [245, 90, 52], [225, 95, 70], [200, 100, 88]], [[35, 100, 38], [42, 100, 54], [48, 100, 68], [52, 100, 84]]],
+  pi: [[[222, 95, 26], [216, 100, 46], [206, 100, 62], [195, 100, 82]], [[38, 100, 42], [44, 100, 56], [48, 100, 70], [52, 100, 86]]],
+  phi: [[[24, 100, 26], [34, 100, 44], [44, 100, 58], [50, 100, 80]], [[12, 95, 30], [20, 100, 46], [30, 100, 60], [44, 100, 78]]],
+  expo: [[[172, 90, 18], [164, 95, 36], [156, 90, 52], [140, 95, 76]], [[60, 90, 34], [48, 100, 50], [44, 100, 62], [52, 100, 82]]],
+  imag: [[[312, 90, 30], [314, 100, 52], [308, 100, 68], [300, 100, 86]], [[205, 95, 30], [196, 100, 48], [188, 100, 62], [180, 100, 84]]],
+  treize: [[[350, 90, 18], [352, 95, 36], [356, 95, 50], [8, 100, 68]], [[275, 40, 8], [280, 45, 16], [320, 60, 26], [345, 80, 42]]],
+  erreur: [[[256, 90, 28], [258, 100, 52], [262, 100, 68], [270, 100, 86]], [[345, 100, 34], [345, 100, 52], [172, 100, 44], [172, 100, 66]]],
+};
+/** Où la deuxième palette apparaît, selon le nombre. */
+const NUM_ZONE = {
+  sept: (u, v) => v < -0.55 || hash(floor(u * 5), floor(v * 5)) > 0.88, pi: (u, v) => v < -0.35, phi: (u, v) => sin(atan2(v, u) * 5 + hypot(u, v) * 7) > 0.2,
+  expo: (u, v) => v < 0.05, imag: (u, v) => v > 0.1, treize: (u) => u > -0.2, erreur: (u, v) => floor((v + 1) * 7) % 3 === 1,
+};
+export function numberForm(key) {
+  const G = NG, zone = new Uint8Array(G * G), mask = new Uint8Array(G * G), f = NUM_ZONE[key];
+  GLYPHS[key].split('.').forEach((row, j) => { const bits = parseInt(row, 16), slip = key === 'erreur' && floor(j / 4) % 3 === 1 ? 1 : 0; for (let i = 0; i < G; i++) if ((bits >> (G - 1 - i)) & 1) { const q = j * G + min(G - 2, i + slip); zone[q] = f(((i + 0.5) / G) * 2 - 1, ((j + 0.5) / G) * 2 - 1) ? 2 : 1; mask[q] = 1; } });
+  const fill = mask.slice(); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const q = j * G + i; if (fill[q]) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const X = i + a, Y = j + b; if (X >= 0 && Y >= 0 && X < G && Y < G && fill[Y * G + X]) { mask[q] = 2; zone[q] = 1; break; } } }
+  return { G, zone, mask, pal: NUM_DUO[key][0], pal2: NUM_DUO[key][1] };
+}

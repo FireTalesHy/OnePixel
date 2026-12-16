@@ -120,6 +120,8 @@ export const BADGES = [
   { id: 'rebirth10', icon: '♻️', name: 'Le cycle', desc: '10 renaissances', test: (s) => s.rebirths >= 10 },
   { id: 'rebirth25', icon: '🌌', name: 'Éternel retour', desc: '25 renaissances', test: (s) => s.rebirths >= 25 },
   { id: 'rebirth100', icon: '∞', name: 'Cent vies', desc: '100 renaissances', test: (s) => s.rebirths >= 100 },
+  { id: 'number1', icon: '🔢', name: 'Compter autrement', desc: 'Trouver un Nombre', test: (s) => s.numbers.length >= 1 },
+  { id: 'number7', icon: '🐉', name: 'Les sept Nombres', desc: 'Trouver les 7 Nombres', test: (s) => s.numbers.length >= 7 },
   { id: 'legend1', icon: '📜', name: 'Première légende', desc: 'Trouver une légende (Céleste ou mieux)', test: (s) => s.counts.legends >= 1 },
   { id: 'legend10', icon: '🏛️', name: 'Panthéon', desc: 'Trouver 10 légendes', test: (s) => s.counts.legends >= 10 },
   { id: 'legend50', icon: '👑', name: 'Les 50', desc: 'Trouver 50 légendes', test: (s) => s.counts.legends >= 50 },

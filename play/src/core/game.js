@@ -2,7 +2,7 @@ import { RARITIES, RARITY_BY_ID, MAX_TIER } from '../data/rarities.js';
 import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_CHANCE } from '../data/extras.js';
 import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD, FUSE_COUNT, PICKAXES, STRIKES, EVENTS, EVENT_CHANCE, REBIRTH, REBIRTH_PERKS } from '../data/meta.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed, hashStr, legendId } from './procgen.js';
-import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier } from '../data/legends.js';
+import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier, NUMBERS, NUMBER_RATE } from '../data/legends.js';
 
 /** Niveau d'explorateur : XP demandée pour passer au niveau suivant, et récompense. */
 export const xpNeed = (level) => Math.round(25 * Math.pow(1.22, level - 1));
@@ -11,7 +11,7 @@ export const levelReward = (level) => 60 * level;
 export const COMBO_WINDOW = 3000, COMBO_MAX = 50;
 export const comboMult = (c) => 1 + Math.min(COMBO_MAX, c) * 0.02;
 export const DAILY_TIER = 3;
-const LEGEND_IDS = new Set(LEGENDS.map(legendId));
+const LEGEND_IDS = new Set(LEGENDS.map(legendId)), NUMBER_IDS = new Set(NUMBERS.map(legendId));
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** Semaine ISO (pour l'événement communautaire). */
 export function weekKey(d = new Date()) {
@@ -28,7 +28,7 @@ export function defaultSave() {
   return {
     v: 2, name: 'Explorateur', id: '', key: '',
     credits: 0, upgrades: {}, uid: 1,
-    inv: [], found: Array(RARITIES.length).fill(0), legends: [], anomalies: {}, dailyFound: [], badges: [],
+    inv: [], found: Array(RARITIES.length).fill(0), legends: [], numbers: [], anomalies: {}, dailyFound: [], badges: [],
     showcase: Array(10).fill(null),
     stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0, events: 0, crits: 0, fusedTiers: [] },
     pick: 0, event: null, rebirths: 0, runBest: -1, runStart: 0, // runBest : meilleure rareté depuis la dernière renaissance
@@ -82,6 +82,7 @@ export function validateSave(raw) {
   for (const a of ANOMALIES) if (raw.anomalies?.[a.id]) s.anomalies[a.id] = { total: Math.floor(num(raw.anomalies[a.id].total)), last: parseId(raw.anomalies[a.id].last) ? raw.anomalies[a.id].last : '' };
   s.runBest = Number.isInteger(raw.runBest) ? Math.max(-1, Math.min(MAX_TIER, raw.runBest)) : s.stats.best; // avant les renaissances : toute la partie compte
   s.legends = (Array.isArray(raw.legends) ? raw.legends : []).filter((id) => LEGEND_IDS.has(id));
+  s.numbers = [...new Set((Array.isArray(raw.numbers) ? raw.numbers : []).filter((id) => NUMBER_IDS.has(id)))];
   s.dailyFound = (raw.dailyFound || []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x)).slice(-60);
   s.showcase = Array.from({ length: 10 }, (_, i) => { const x = raw.showcase?.[i]; return x && parseId(x.s) ? { s: x.s, e: x.e || 'none', a: x.a || '' } : null; });
   s.history = (Array.isArray(raw.history) ? raw.history : []).filter((x) => x && parseId(x.id)).slice(0, 30);
@@ -179,7 +180,7 @@ export class Game {
       let tier = 0;
       for (let i = RARITIES.length - 1; i >= 1; i--) if (this.rng() < L / RARITIES[i].odds) { tier = i; break; }
       if (this.forceTier != null) { tier = this.forceTier; this.forceTier = null; } // pour les démos et les vidéos
-      if (tier >= LEGEND_MIN_TIER) { const l = legendsOfTier(tier); id = legendId(l[Math.floor(this.rng() * l.length)]); }
+      if (tier >= LEGEND_MIN_TIER) { const l = tier === 14 && this.rng() < 1 / NUMBER_RATE ? NUMBERS : legendsOfTier(tier); id = legendId(l[Math.floor(this.rng() * l.length)]); }
       else id = pixelId(tier, randomSeed(this.rng));
     }
     const effect = this.pickWeighted(EFFECTS).id;
@@ -195,7 +196,8 @@ export class Game {
     s.found[tier]++;
     r.isNew = tier >= 2 && s.found[tier] === 1; // première fois dans cette rareté
     if (px.legend && !s.legends.includes(r.id)) { s.legends.push(r.id); r.newLegend = true; r.isNew = true; }
-    let value = RARITY_BY_ID[px.rarity].value;
+    if (px.num && !s.numbers.includes(r.id)) { s.numbers.push(r.id); r.newNumber = true; r.isNew = true; }
+    let value = RARITY_BY_ID[px.rarity].value * (px.num ? 10 : 1);
     if (r.anomaly) {
       const a = s.anomalies[r.anomaly] || (s.anomalies[r.anomaly] = { total: 0, last: '' });
       r.newAnomaly = a.total === 0;
@@ -213,7 +215,7 @@ export class Game {
       h.n++;
       if (h.n >= HUNT_GOAL) { h.done = true; s.stats.hunts++; s.credits += HUNT_REWARD.credits; this.emit('hunt', { group: h.group }); }
     }
-    s.inv.push({ u: r.u, id: r.id, e: r.effect || 'none', a: r.anomaly || '', f: false });
+    s.inv.push({ u: r.u, id: r.id, e: r.effect || 'none', a: r.anomaly || '', f: !!px.num }); // un Nombre est tout de suite en favori : jamais fusionné ni recyclé par erreur
     if (s.inv.length > this.capacity()) r.autoRecycled = this.trimInventory();
     s.history.unshift({ id: r.id, e: r.effect, a: r.anomaly });
     s.history.length = Math.min(s.history.length, 30);
@@ -299,7 +301,8 @@ export class Game {
     const tier = Game.fuseTier(pxs.map((p) => p.tier)), upgrade = tier > Math.max(...pxs.map((p) => p.tier));
     const set = new Set(uids);
     this.s.inv = this.s.inv.filter((x) => !set.has(x.u));
-    const id = tier >= LEGEND_MIN_TIER ? legendId(legendsOfTier(tier)[seed % legendsOfTier(tier).length]) : pixelId(tier, seed, hue);
+    const kin = tier === 14 && (seed >>> 9) % NUMBER_RATE === 0 ? NUMBERS : legendsOfTier(tier);
+    const id = tier >= LEGEND_MIN_TIER ? legendId(kin[seed % kin.length]) : pixelId(tier, seed, hue);
     const r = this.add({ id, effect, anomaly }, { fusion: true });
     r.upgrade = upgrade;
     this.s.stats.fusions++;
@@ -412,4 +415,4 @@ export class Game {
     };
   }
 }
-export { genes, genesOf, parseId, pixelId, legendId, LEGENDS };
+export { NUMBERS, genes, genesOf, parseId, pixelId, legendId, LEGENDS };

@@ -1,11 +1,10 @@
-// Mode fluide : les grandes animations sont des petites vidéos calculées d'avance (dossier play/fx). La tablette n'a plus qu'à
-// les lire, ce que sa puce vidéo fait sans effort. L'explosion est toujours à 3 secondes.
-export const BOOM = 3;
+// Les grandes animations sont des petites vidéos calculées d'avance (dossier play/fx, sources dans tools/films) : l'appareil n'a
+// plus qu'à les lire, ce que sa puce vidéo fait sans effort. Les textes (incantation, montée) suivent l'heure de la vidéo.
 const films = new Map(); // nom → promesse d'une adresse locale (vidéo entière en mémoire : aucune attente au moment de jouer)
 export function film(name) {
   let f = films.get(name);
   if (!f) {
-    f = fetch(`fx/${name}.mp4`).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => URL.createObjectURL(b));
+    f = fetch(`fx/${name}.mp4?v=2`).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => URL.createObjectURL(b));
     f.catch(() => films.delete(name));
     films.set(name, f);
   }
@@ -14,25 +13,27 @@ export function film(name) {
 /** Charge d'avance, une par une, sans gêner le jeu. */
 export async function preload(names) { for (const n of names) { try { await film(n); } catch { return; } await new Promise((r) => setTimeout(r, 400)); } }
 /**
- * Joue une vidéo dans `box`. onBoom : au moment de l'explosion (ou tout de suite si la vidéo ne peut pas se lire).
- * Renvoie { skip, stop }.
+ * Joue un film dans `box`. onTick(seconde) : régulièrement jusqu'à l'explosion. onBoom : à l'explosion (seconde `boom`).
+ * Si la vidéo manque ou ne se lit pas, l'horloge avance quand même : les textes et le résultat s'affichent.
  */
-export function play(box, name, { rate = 1, onBoom }) {
+export function play(box, name, { boom, rate = 1, wait = 6000, onTick, onBoom }) {
   const v = document.createElement('video');
   v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.disableRemotePlayback = true; v.className = 'film';
   box.prepend(v);
-  let done = false, timer = 0, poll = 0;
-  const boom = () => { if (done) return; done = true; clearTimeout(timer); clearInterval(poll); onBoom(); };
-  const fail = () => { v.remove(); boom(); };
-  timer = setTimeout(() => { if (v.readyState < 2) fail(); }, 2500); // pas encore téléchargée : on n'attend pas plus
+  let done = false, over = false, t0 = 0, jump = 0, ok = false;
+  const alone = () => { if (!t0 && !over) { t0 = performance.now(); v.remove(); } }; // sans vidéo
+  const late = setTimeout(() => { if (!ok) alone(); }, wait);
   film(name).then((url) => {
-    if (done) return;
-    v.onerror = fail; v.src = url; v.playbackRate = rate;
-    v.play().then(() => { v.playbackRate = rate; poll = setInterval(() => { if (v.currentTime >= BOOM - 0.04) boom(); }, 40); }, fail);
-    setTimeout(() => { if (!done && v.currentTime < 0.1) fail(); }, 3500);
-  }, fail);
+    if (over || t0) return;
+    v.onerror = alone; v.src = url; v.playbackRate = rate;
+    v.play().then(() => { ok = true; v.playbackRate = rate; }, alone);
+  }, alone);
+  const tick = setInterval(() => {
+    const t = t0 ? ((performance.now() - t0) / 1000) * rate + jump : ok ? v.currentTime : 0;
+    if (t >= boom - 0.04) { if (!done) { done = true; clearInterval(tick); clearTimeout(late); onBoom(); } } else onTick?.(t);
+  }, 45);
   return {
-    skip() { if (done) return; try { if (v.currentTime < BOOM) v.currentTime = BOOM; } catch { /* rien */ } boom(); },
-    stop() { done = true; clearTimeout(timer); clearInterval(poll); v.pause(); v.removeAttribute('src'); v.load(); v.remove(); },
+    skip() { if (done) return; if (t0) jump = boom; else try { v.currentTime = boom; } catch { /* rien */ } if (!ok && !t0) { alone(); jump = boom; } },
+    stop() { over = done = true; clearInterval(tick); clearTimeout(late); v.pause(); v.removeAttribute('src'); v.load(); v.remove(); },
   };
 }

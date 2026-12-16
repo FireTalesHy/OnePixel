@@ -1,9 +1,10 @@
 // Génération procédurale : un pixel = une graine (32 bits) + une rareté.
 // De la graine sortent sa silhouette, sa texture, sa palette et son nom. Il y en a une infinité (4 milliards par rareté),
 // et la même graine redonne toujours le même pixel : rien d'autre n'est stocké.
-import { formOf } from './absolute.js';
+import { formOf, numberForm } from './absolute.js';
 import { RARITIES, MAX_TIER } from '../data/rarities.js';
-import { LEGENDS } from '../data/legends.js';
+import { LEGENDS, NUMBERS } from '../data/legends.js';
+const NUMBER_BY_KEY = new Map(NUMBERS.map((l) => [`${l.tier}|${l.seed}|${l.hue}`, l]));
 const LEGEND_BY_KEY = new Map(LEGENDS.map((l) => [`${l.tier}|${l.seed}|${l.hue}`, l]));
 
 export function rngOf(seed) {
@@ -187,9 +188,9 @@ export function genes(tier, seed, hue) {
   const layers = makeLayers(rng, tier);
   let pal = makePalette(rng, tier, baseHue);
   const legend = LEGEND_BY_KEY.get(key) || null;
-  const form = formOf(tier, seed, legend); // raretés absolues : silhouette choisie, même fabrication
+  const num = NUMBER_BY_KEY.get(key) || null, form = num ? numberForm(num.key) : formOf(tier, seed, legend); // raretés absolues : silhouette choisie, même fabrication
   if (form) { G = form.G; mask = form.mask; if (form.pal) pal = form.pal; }
-  const name = legend ? legend.name : makeName(rng, tier, baseHue);
+  const name = num ? num.name : legend ? legend.name : makeName(rng, tier, baseHue);
   const animated = layers.some((L) => L.sp) || tier >= 7;
   if (tier >= 8 && !layers.some((L) => L.sp)) layers[0].sp = 0.8;
   const c = (G - 1) / 2;
@@ -199,7 +200,7 @@ export function genes(tier, seed, hue) {
   const main = pal[Math.floor(pal.length * 0.6)];
   const [, colorName, group] = colorOf(baseHue);
   g = { tier, seed, hue: baseHue, rarity: RARITIES[tier].id, G, mask, layers, pal, name, animated, base, c, colorName, group,
-    color: hsl(main[0], main[1], main[2]), id: pixelId(tier, seed, hue), legend, zone: form?.zone, pal2: form?.pal2 || pal };
+    color: hsl(main[0], main[1], main[2]), id: pixelId(tier, seed, hue), legend, num, zone: form?.zone, pal2: form?.pal2 || pal };
   cache.set(key, g);
   if (cache.size > 3000) cache.delete(cache.keys().next().value);
   return g;

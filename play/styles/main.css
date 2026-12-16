@@ -902,3 +902,19 @@ html.lite #vignette, html.lite #fxlayer, html.lite .stage-fx, html.lite #bg { di
 .f-px .px-canvas { width: min(36vh, 62vw) !important; height: min(36vh, 62vw) !important; image-rendering: pixelated; }
 .film-text::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(#05040cf0 35%, transparent); } .f-new { text-shadow: 0 2px 4px #000, 0 0 2px #000; }
 .filmed:has(.film-text:empty) .film-text::before { display: none; }
+
+/* ---------- films : incantation, montée ---------- */
+.film-text > .f-chant { top: 80%; width: min(92vw, 900px); font: italic 600 min(5.4vw, 3.3vh)/1.35 Georgia, serif; color: #f3eaff; text-shadow: 0 2px 6px #000, 0 0 18px var(--rc); animation: fChant var(--d) ease both; }
+@keyframes fChant { 0% { opacity: 0; transform: translate(-50%, 14px); } 18%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+.film-text > .f-step { top: 10%; animation: fStep .3s ease-out; } .f-step .rtxt { display: block; font: 900 calc(min(11vw, 7vh) * var(--s))/1.1 var(--chunky); white-space: nowrap; animation: none !important; filter: none !important; background-position: 30% 0; }
+@keyframes fStep { from { transform: translateX(-50%) scale(1.5); opacity: .2; } }
+.f-skip { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); color: #fff; background: #05040cd0; border-radius: 99px; padding: 8px 18px; font-size: 14px; white-space: nowrap; }
+.film-text.num .f-px { top: 43%; } .film-text.num .f-name { top: 72%; }
+.film-text.bas .f-px { top: 73%; } .film-text.bas .f-px .px-canvas { width: min(23vh, 44vw) !important; height: min(23vh, 44vw) !important; } .film-text.bas .f-name { top: 86.5%; padding: 5px 16px; } .film-text.bas .f-rar { top: 2.5%; font-size: min(8vw, 4.6vh); } .film-text.bas .f-new { top: 8%; }
+.film-text.bas::before { height: 14%; }
+/* ---------- les Nombres ---------- */
+.numbers { margin-bottom: 14px; background: linear-gradient(160deg, #14102b, #2a1450 55%, #10203f) !important; color: #fff; border: 0 !important; } .numbers .muted { color: #cfc6ee; }
+.num-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin-top: 10px; }
+.num-card { display: grid; justify-items: center; gap: 3px; padding: 12px 8px; border: 1px solid #ffffff22; border-radius: 18px; background: #ffffff0f; color: #fff; font: inherit; text-align: center; min-height: 168px; align-content: center; } .num-card.got { cursor: pointer; border-color: #ffd23f88; background: #ffffff1c; }
+.num-card b { font: 800 15px var(--chunky); } .num-card small { font-size: 11.5px; opacity: .8; line-height: 1.25; } .num-card i { font-style: normal; font-weight: 700; font-size: 12px; color: #ffd23f; } .num-card:not(.got) .px-canvas { filter: brightness(0) drop-shadow(0 0 2px #fff8) !important; opacity: .7; }
+.an-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; } .an-b { padding: 8px 12px; font-size: 14px; } .an-b .rtxt { animation: none !important; } .anims h3 { margin-top: 10px; } #an-q { min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #8886; background: transparent; color: inherit; font: inherit; }
