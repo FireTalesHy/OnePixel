@@ -306,3 +306,19 @@ test('multiminage, affûtage sans limite et fusionneuse', () => {
   for (let i = 0; i < 4; i++) g.buy('mine'); assert.ok(!g.buy('mine')); assert.equal(g.generate().length, 5);
   g.buy('smelter'); let smelted = 0; for (let i = 0; i < 80; i++) smelted += g.generate().smelted?.length || 0; assert.ok(smelted > 20, 'coffre plein : elle fusionne'); assert.ok(g.s.inv.length <= g.capacity());
 });
+
+test('duels : mêmes chances pour tous, AU-DELÀ à 1 sur 1 000, jokers uniques, rien ne touche à la partie', async () => {
+  const { WEIGHTS, POINTS, DRAWS, RANKS, roll, score, drawPoints, rankOf, nextRank, Training } = await import('../play/src/core/duel.js');
+  assert.equal(WEIGHTS.length, 20); assert.equal(POINTS.length, 20); assert.equal(WEIGHTS.reduce((a, b) => a + b), 10000); assert.equal(WEIGHTS[19], 10);
+  for (let i = 1; i < 20; i++) { assert.ok(WEIGHTS[i] < WEIGHTS[i - 1]); assert.ok(POINTS[i] > POINTS[i - 1]); }
+  assert.equal(roll(() => 0.99999).t, 19); assert.equal(roll(() => 0).t, 0);
+  assert.equal(score([{ t: 3 }, { t: 3 }, { t: 0, x: 1 }]), 7 + 14 + 2); assert.equal(drawPoints([{ t: 4 }, { t: 4, x: 1 }], 1), 48);
+  const t = new Training({ i: 'a', n: 'A' }); t.roll(true); t.roll(true); assert.equal(t.p.draws.filter((d) => d.x).length, 1);
+  for (let i = 0; i < 20; i++) t.roll(); assert.equal(t.p.draws.length, DRAWS); assert.ok(!t.view().over); t.reroll(); t.reroll(); assert.equal(t.p.draws.filter((d) => d.re).length, 1);
+  const v = t.view(); assert.ok(v.over); assert.equal(v.players[1].draws.length, DRAWS); assert.equal(rankOf(0), RANKS[0]); assert.equal(rankOf(1e9), RANKS.at(-1)); assert.equal(nextRank(1e9), null);
+});
+
+test('comète : crédits ou événement de chance', () => {
+  const g = game(8); let ev = 0, cr = 0; for (let i = 0; i < 200; i++) { g.s.event = null; const c = g.s.credits, r = g.comet(); if (r.event) { ev++; assert.ok(g.event()); } else { cr++; assert.ok(g.s.credits > c); } }
+  assert.ok(ev > 40 && cr > 90); assert.equal(g.s.stats.comets, 200); assert.equal(validateSave(JSON.parse(JSON.stringify(g.s))).stats.comets, 200);
+});

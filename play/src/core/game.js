@@ -31,7 +31,7 @@ export function defaultSave() {
     credits: 0, upgrades: {}, uid: 1,
     inv: [], found: Array(RARITIES.length).fill(0), legends: [], numbers: [], anomalies: {}, dailyFound: [], badges: [],
     showcase: Array(10).fill(null),
-    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0, events: 0, crits: 0, fusedTiers: [] },
+    stats: { gens: 0, best: -1, bestId: '', playtime: 0, hunts: 0, fusions: 0, recycled: 0, bestCombo: 0, events: 0, comets: 0, crits: 0, fusedTiers: [] },
     pick: 0, event: null, rebirths: 0, runBest: -1, runStart: 0, // runBest : meilleure rareté depuis la dernière renaissance
     level: 1, xp: 0, rolls: 0, combo: 0, lastRoll: 0,
     daily: { day: '', hunt: null, fusion: null },
@@ -127,6 +127,12 @@ export class Game {
     this.s.stats.events = (this.s.stats.events || 0) + 1;
     this.emit('event', { ...ev });
     return ev;
+  }
+  /** Une comète attrapée : des crédits (selon la prochaine pioche), ou un événement de chance. */
+  comet() {
+    const s = this.s, k = this.rng(); s.stats.comets = (s.stats.comets || 0) + 1;
+    if (k < 0.35 && !this.event()) { const ev = EVENTS.find((e) => e.id === (k < 0.07 ? 'meteor' : 'gold')); s.event = { id: ev.id, until: this.now().getTime() + ev.secs * 1000 }; s.stats.events = (s.stats.events || 0) + 1; this.emit('event', { ...ev }); this.afterChange(); return { event: ev.id }; }
+    const next = this.nextPickaxe(), credits = Math.max(60, Math.ceil((next ? this.pickCost(next) : PICKAXES[s.pick].cost) * 0.05)); s.credits += credits; this.afterChange(); return { credits };
   }
   /** Chance de base : pioche × événement. La frappe s'y ajoute à chaque tirage. */
   /** Avantage débloqué par les renaissances (1 si on ne l'a pas). */

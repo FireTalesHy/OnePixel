@@ -13,6 +13,7 @@ import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
 import * as online from './online.js';
 import * as account from './account.js';
+import { makeDuel } from './duel.js';
 
 const KEY = 'onepixel-save-v1';
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -298,13 +299,33 @@ setInterval(() => {
   const ev = game.event();
   if (evWas && !ev) { toast('L\'événement est terminé.'); if (tab === 'gen' && !busy) render(); }
   evWas = ev;
-  if (++evAcc >= EVENT_CHECK_SECS) { evAcc = 0; game.tickEvent(); }
+  if (++evAcc >= EVENT_CHECK_SECS) { evAcc = 0; if (tab !== 'duel') game.tickEvent(); }
   eventUI();
+}, 1000);
+
+// ---------- comète : elle traverse l'écran, à toucher avant qu'elle parte ----------
+let cometAt = performance.now() + 70000 + Math.random() * 80000;
+function comet() {
+  const left = Math.random() < 0.5, top = 16 + Math.random() * 38, el = h(`<button type="button" class="comet ${left ? '' : 'rev'} ${calm() ? 'still' : ''}" style="--y:${top}vh" aria-label="Comète : touche-la !"><i></i><span>☄️</span></button>`);
+  const gone = setTimeout(() => el.remove(), 7600);
+  el.onpointerdown = (e) => {
+    e.preventDefault(); clearTimeout(gone); const b = el.querySelector('span').getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; el.remove();
+    const r = game.comet(); sfx.superroll(); if (!light()) { gfx.burst({ x, y, n: 90, colors: ['#ffd23f', '#ff8a3d', '#fff', '#ff5ce1'], speed: [2, 9], size: [2, 6], shape: 'star', glow: true }).ring({ x, y, color: '#ffd23f', r1: 220, width: 6 }); }
+    if (r.credits) toast(`☄️ Comète attrapée : <b>+${fmt(r.credits)} ◆</b>`, 'gold'); header(); if (tab === 'gen') pickMeter(); eventUI(); save();
+  };
+  document.body.append(el); sfx.whoosh();
+}
+setInterval(() => {
+  if (performance.now() < cometAt || document.hidden || !S.stats.gens) return;
+  if (!$('#reveal').hidden || !$('#modal').hidden || tab === 'duel') { cometAt = performance.now() + 8000; return; }
+  cometAt = performance.now() + 100000 + Math.random() * 140000; comet();
 }, 1000);
 
 // ---------- onglets ----------
 let tab = 'gen';
-const VIEWS = { gen: viewGen, col: viewCol, fuse: viewFuse, pick: viewPick, shop: viewShop, profile: viewProfile, lb: viewLb };
+let duels = null;
+const viewDuel = () => (duels ||= makeDuel({ S, h, esc, fmt, rbx, toast, modal, closeModal, banner, gfx, confetti, light, save })).view();
+const VIEWS = { gen: viewGen, duel: viewDuel, col: viewCol, fuse: viewFuse, pick: viewPick, shop: viewShop, profile: viewProfile, lb: viewLb };
 $('#tabs').onclick = (e) => { const b = e.target.closest('button[data-tab]'); if (b) go(b.dataset.tab); };
 $('#btn-sound').onclick = () => { S.settings.sound = sound.on = !S.settings.sound; header(); };
 function go(t) {
@@ -1363,10 +1384,11 @@ game.afterChange();
 render();
 scheduleAuto();
 setInterval(() => { syncProfile().catch(() => {}); }, 120000);
+{ const c = new URLSearchParams(location.search).get('duel'); if (c) { history.replaceState(null, '', location.pathname); go('duel'); setTimeout(() => duels.join(c.trim().toUpperCase().slice(0, 8)), 60); } } // lien d'invitation
 if (migrated) toast('✨ Nouvelle version : pixels infinis, 15 raretés et des pioches pour la chance ! Ta collection repart de zéro ; tu gardes tes crédits (améliorations de chance remboursées), ton niveau et tes autres améliorations.', 'gold');
 else if (!S.stats.gens) toast('Bienvenue ! Appuie sur <b>GÉNÉRER</b> : chaque pixel est unique, et il en existe une infinité.');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__onepixel = { game, render, go, reveal, doGenerate, celebrate, banner, express, setHoldScale: (x) => { holdScale = x; } };
+window.__onepixel = { game, render, go, reveal, doGenerate, celebrate, banner, express, setHoldScale: (x) => { holdScale = x; }, comet, duel: () => duels };
 
 // ---------- thème clair / sombre (bouton soleil / lune, gardé dans le navigateur) ----------
 (() => {

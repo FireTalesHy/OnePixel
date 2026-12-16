@@ -8,13 +8,13 @@ export const BOARDS = [
   { id: 'generations', name: 'Générations', unit: (e) => `${Number(e.score).toLocaleString('fr-FR')}` },
 ];
 
-async function call(path, opts = {}, ms = 8000) {
+async function call(path, opts = {}, ms = 8000, base = API) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch(API + path, { ...opts, signal: ctl.signal, headers: { 'content-type': 'application/json' } });
+    const r = await fetch(base + path, { ...opts, signal: ctl.signal, headers: { 'content-type': 'application/json' } });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
     return j;
   } finally { clearTimeout(t); }
 }
@@ -31,3 +31,7 @@ export const sendGens = (n) => call('', { method: 'POST', body: JSON.stringify({
 export const board = (id, me) => call(`?board=${id}${me ? `&me=${me}` : ''}`);
 export const profile = (id) => call(`?profile=${id}`);
 export const community = () => call('?community=1');
+// ---------- duels (tirages faits par le serveur) ----------
+const DUEL = API.replace('onepixel', 'duel');
+export const duel = (s, action, extra = {}) => call('', { method: 'POST', body: JSON.stringify({ id: s.id, key: s.key, name: s.name, action, ...extra }) }, 8000, DUEL);
+export const duelGet = (q) => call(`?${new URLSearchParams(q)}`, {}, 8000, DUEL);
