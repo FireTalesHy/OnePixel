@@ -4,7 +4,7 @@ const films = new Map(); // nom → promesse d'une adresse locale (vidéo entiè
 export function film(name) {
   let f = films.get(name);
   if (!f) {
-    f = fetch(`fx/${name}.mp4?v=2`).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => URL.createObjectURL(b));
+    f = fetch(`fx/${name}.mp4?v=3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => URL.createObjectURL(b));
     f.catch(() => films.delete(name));
     films.set(name, f);
   }
