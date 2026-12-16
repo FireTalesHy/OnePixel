@@ -256,3 +256,15 @@ test('fusion express : une rareté se débloque après une première fusion de 4
   const old = validateSave({ ...JSON.parse(JSON.stringify(g.s)), stats: { ...g.s.stats, fusedTiers: undefined, fusions: 3 } });
   assert.deepEqual(old.stats.fusedTiers, [0, 1, 2], 'anciennes sauvegardes avec des fusions : Commun à Rare débloqués');
 });
+
+test('fusion express : marche aussi au-dessus de Transcendant, jusqu\'à OMÉGA', () => {
+  for (const t of [8, 17, 18]) {
+    const g = game(11), id = LEGENDS.find((l) => l.tier === t), add = () => { for (let i = 0; i < 4; i++) g.s.inv.push({ u: ++g.s.uid, id: legendId(id), e: 'none', a: '', f: false }); };
+    add();
+    assert.equal(g.fuse(g.s.inv.map((x) => x.u)).result.unlockedExpress, t);
+    g.s.inv = []; add();
+    const r = g.fuseAll([t]);
+    assert.equal(r.count, 1); assert.equal(r.best.tier, t + 1);
+    assert.ok(validateSave(JSON.parse(JSON.stringify(g.s))).stats.fusedTiers.includes(t));
+  }
+});

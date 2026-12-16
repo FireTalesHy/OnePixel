@@ -60,8 +60,8 @@ export const EVENTS = [
   { id: 'cosmic', name: 'Alignement cosmique', icon: '🪐', mult: 25, secs: 20, weight: 2, color: '#ff5ce1' },
 ];
 export const EVENT_CHECK_SECS = 30, EVENT_CHANCE = 0.14; // toutes les 30 s de jeu, 14 % de chance qu'un événement commence
-/** Pause après un tirage, en millisecondes, selon la rareté : courte jusqu'à Divin, puis de plus en plus longue jusqu'à ONE. */
-export const HOLD_MS = [0, 0, 0, 800, 1300, 2000, 2800, 3800, 5000, 6500, 8200, 10200, 12800, 16000, 20000, 24000, 28000, 33000, 40000, 50000];
+/** Pause après une grande animation, en millisecondes : la même pour toutes les raretés. */
+export const HOLD_MS = 1500;
 export const multLabel = (m) => (m < 1e6 ? `×${m.toLocaleString('fr-FR')}` : `×${bigNum(m)}`);
 
 export const UPGRADES = [

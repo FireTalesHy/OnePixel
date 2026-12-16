@@ -343,7 +343,8 @@ function viewGen() {
         ${game.lvl('auto') ? `<label class="switch"><input type="checkbox" id="auto" ${S.auto ? 'checked' : ''}> Auto-générateur</label>` : '<span class="muted small">🤖 L\'Auto-générateur se débloque à l\'Atelier.</span>'}
         <label class="switch"><input type="checkbox" id="calm" ${calm() ? 'checked' : ''}> Réduire les animations</label>
         <label class="switch"><input type="checkbox" id="spin" ${S.settings.spin && !calm() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Tirage animé</label>
-        <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">${calm() ? 'Plus rien ne bouge dans le jeu. Touche une rareté pour garder quand même son animation d\'ouverture.' : 'Une fois une animation vue, tu peux la couper : le pixel s\'affiche alors directement, sans grand écran ni pause. Une première découverte est toujours montrée.'}</p><div class="anim-list" id="anim-list"></div></div>
+        <label class="switch"><input type="checkbox" id="fuse-anim" ${fuseShow() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Animation de fusion</label>
+        <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">${calm() ? 'Plus rien ne bouge dans le jeu. Touche une rareté pour garder quand même son animation d\'ouverture.' : 'Une fois une animation vue, tu peux la couper : le pixel s\'affiche alors directement, sans grand écran ni pause, même s\'il est nouveau. Ça vaut aussi pour les fusions.'}</p><div class="anim-list" id="anim-list"></div></div>
         <span class="muted small">Espace pour générer · ${game.perRoll()} pixel${game.perRoll() > 1 ? 's' : ''} par génération · collection ${S.inv.length} / ${game.capacity()}</span>
       </div></section>
     </div>
@@ -364,6 +365,7 @@ function viewGen() {
   if (auto) auto.onchange = () => { S.auto = auto.checked; scheduleAuto(); };
   el.querySelector('#calm').onchange = (e) => { S.settings.calm = e.target.checked; applyCalm(); };
   el.querySelector('#spin').onchange = (e) => { S.settings.spin = e.target.checked; };
+  el.querySelector('#fuse-anim').onchange = (e) => { S.settings.fuseAnim = e.target.checked; save(); };
   fillAnimFilter(el.querySelector('#anim-list'));
   el.querySelector('.scroll-hint').onclick = (e) => { e.preventDefault(); $('#below')?.scrollIntoView({ behavior: smooth() }); };
   queueMicrotask(() => { showResults(lastResults, false); pickMeter(); comboUI(); });
@@ -505,6 +507,7 @@ function stageEffects(res) {
   const top = res.reduce((a, b) => (b.tier > a.tier ? b : a), res[0]);
   const ordered = [top, ...res.filter((r) => r !== top)];
   ordered.forEach((r, i) => {
+    if (animOff(r.tier)) return;
     const c = cvs[i]?.getBoundingClientRect();
     const x = c ? c.left - base.left + c.width / 2 : fx.cx, y = c ? c.top - base.top + c.height / 2 : fx.cy;
     const col = TIER_COLORS[r.tier], pal = TIER_PALETTES[r.tier], pc = r.px.color, big = i === 0 ? 1.6 : 0.8;
@@ -522,7 +525,7 @@ function stageEffects(res) {
 /** La rareté claque à l'écran : étincelles autour du titre, tremblement, son. */
 function titleFx(r) {
   const t = $('#big-info .rbx');
-  if (!t || calm()) return;
+  if (!t || calm() || animOff(r.tier)) return;
   const b = t.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, pal = TIER_PALETTES[r.tier];
   setTimeout(() => {
     gfx.burst({ x, y, n: 10 + r.tier * 8, colors: [...pal, '#fff'], speed: [1.5, 3 + r.tier * 0.6], size: [2, 5], shape: 'star', glow: r.tier >= 3, life: [0.4, 0.9], gravity: 0.03 });
@@ -566,11 +569,11 @@ function doGenerate() {
     pickMeter(); release();
     // plus ta chance rend une rareté courante, plus son animation raccourcit (une vraie découverte reste longue)
     const sp = animSpeed(top, res.luck);
-    const big = calm() ? animOn(top.tier) : (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (top.isNew || top.newAnomaly || (sp > 0.3 && !animOff(top.tier)));
-    // pause pour savourer : courte jusqu'à Divin, puis de plus en plus longue (jusqu'à 20 s pour ONE)
-    const hold = calm() && !big ? 0 : ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale * sp;
+    const cut = !calm() && animOff(top.tier); // coupée par le joueur : jamais de grand écran ni de pause, même pour un pixel jamais vu
+    const big = calm() ? animOn(top.tier) : !cut && (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (top.isNew || top.newAnomaly || sp > 0.3);
+    // pause une fois l'animation finie : la même pour toutes les raretés
+    const hold = big ? HOLD_MS * holdScale : 0;
     if (big) setTimeout(() => reveal(top, hold, sp), top.tier >= 4 ? 250 : 120);
-    else if (hold) holdUI(hold);
     setTimeout(() => {
       busy = false;
       const b = $('#btn-gen'); if (b) { b.disabled = false; b.classList.remove('holding'); }
@@ -582,6 +585,9 @@ function doGenerate() {
 /** Raretés à grande animation (Épique et au-dessus) : on peut couper celles déjà vues. */
 const animOn = (t) => Array.isArray(S.settings.animOn) && S.settings.animOn.includes(t); // mode calme : liste de ce qu'on garde
 const animOff = (t) => Array.isArray(S.settings.animOff) && S.settings.animOff.includes(t);
+/** Après une fusion : montrer la grande ouverture de cette rareté ? */
+const opens = (t) => (calm() ? animOn(t) : t >= 4 && !animOff(t));
+const fuseShow = () => !calm() && S.settings.fuseAnim !== false; // pixels qui tourbillonnent avant le résultat
 function fillAnimFilter(box) {
   if (!box) return;
   box.replaceChildren();
@@ -608,18 +614,9 @@ function animSpeed(r, luck = 1) {
   const left = Math.max(1, odds / Math.max(1, luck)); // il te faut encore « 1 sur left » tirages
   let k = Math.min(1, Math.log10(left) / Math.min(Math.log10(odds), 4)); // au-delà de 1 sur 10 000 : pleine durée
   k = 0.15 + 0.85 * Math.max(0, k);
+  if (!calm() && animOff(r.tier)) return 0.15; // animation coupée par le joueur
   if (r.isNew || r.newAnomaly) k = Math.max(k, 0.6);
-  else if (!calm() && animOff(r.tier)) return 0.15; // animation coupée par le joueur
   return Math.min(1, k);
-}
-/** Le bouton se recharge pendant la pause : on voit qu'il faut attendre et combien de temps. */
-function holdUI(ms) {
-  const b = $('#btn-gen');
-  if (!b) return;
-  b.classList.add('holding');
-  b.style.setProperty('--hold', `${ms}ms`);
-  const lab = b.querySelector('.gb-label');
-  if (lab) { lab.textContent = '✨ BRAVO !'; setTimeout(() => { lab.textContent = 'GÉNÉRER'; }, ms); }
 }
 function shuffleGo(res, done) { if (!S.settings.spin || calm()) strike(res); shuffle(res, done); }
 function scheduleAuto() {
@@ -656,7 +653,7 @@ function reveal(r, hold = 0, speed = 1) {
   const fx = overlayFX;
   box.innerHTML = '<div class="rname ladder"></div><div class="orb-holder"><canvas class="orb" width="240" height="240"></canvas></div><div class="pname"></div><div class="odds-l"></div><div class="muted small hint">Touchez pour passer</div>';
   const orb = box.querySelector('.orb'), octx = orb.getContext('2d'), label = box.querySelector('.rname');
-  const st = revealState = { phase: 'ladder', timers: [], raf: 0, color: TIER_COLORS[0], pulse: 0, hold: hold || HOLD_MS[r.tier] || 0 };
+  const st = revealState = { phase: 'ladder', timers: [], raf: 0, color: TIER_COLORS[0], pulse: 0, hold: hold || HOLD_MS * holdScale };
   const drawOrb = (now) => {
     if (st.phase !== 'ladder') return;
     const t = now / 1000, s = 240;
@@ -920,19 +917,21 @@ function openPixel(x) {
 let fuseSel = [], fuseShown = 0;
 const expressTiers = new Set([0, 1, 2]);
 /** Raretés cochées ET débloquées (déjà fusionnées une fois à la main). */
+/** Raretés affichées dans la Fusion express : les 8 premières, puis chaque rareté supérieure dès qu'on l'a trouvée (AU-DELÀ n'a rien au-dessus). */
+const expressShown = () => RARITIES.map((_, t) => t).filter((t) => t < MAX_TIER && (t <= 7 || S.found[t] > 0 || game.expressUnlocked(t)));
 const expressList = () => [...expressTiers].filter((t) => game.expressUnlocked(t));
 /** Fusion express : résumé animé, et grande révélation si le meilleur pixel est rare. */
 function express(tiers) {
   if (!tiers.length) { toast(game.s.stats.fusedTiers.length ? 'Coche au moins une rareté débloquée.' : `🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté pour débloquer la Fusion express.`); return; }
   const r = game.fuseAll(tiers);
   if (!r.count) { sfx.fail(); toast(`Rien à fusionner : il faut au moins ${FUSE_COUNT} pixels d'une même rareté cochée (hors favoris et anomalies).`); return; }
-  sfx.fuse(); confetti(0.8);
+  sfx.fuse(); if (fuseShow()) confetti(0.8);
   const el = h(`<div class="express-sum"><h2>⚡ ${fmt(r.count)} fusion${r.count > 1 ? 's' : ''} !</h2><p class="muted">Voici ce que tu as obtenu, les plus rares d'abord.</p><div class="found"></div><div class="best"></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="ok">Super !</button></div></div>`);
   const f = el.querySelector('.found');
   r.byTier.map((n, t) => [n, t]).filter(([n]) => n).reverse().forEach(([n, t], i) => f.append(h(`<div data-r="${RARITIES[t].id}" style="animation-delay:${i * 90}ms" class="pop-in"><span class="rar">${RARITIES[t].name}</span><b>+${fmt(n)}</b></div>`)));
   const b = r.best;
   el.querySelector('.best').append(pixelCanvas(it(b.id, { effect: b.effect, anomaly: b.anomaly }), 120, { animate: true }), h(`<p><b>${esc(genesOf(b.id).name)}</b> ${rarityTag(b.rarity)}</p>`));
-  el.querySelector('#ok').onclick = () => { closeModal(); if (calm() ? animOn(b.tier) : b.tier >= 4) { b.fused = true; onRevealClose = () => render(); reveal(b); } else render(); };
+  el.querySelector('#ok').onclick = () => { closeModal(); if (opens(b.tier)) { b.fused = true; onRevealClose = () => render(); reveal(b); } else render(); };
   modal(el);
   header();
 }
@@ -945,7 +944,7 @@ function viewFuse() {
       <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
       <div class="express panel">
         <div class="grow"><b>⚡ Fusion express</b><p class="small muted">Fusionne d'un coup, par groupes de ${FUSE_COUNT}, tous les pixels des raretés cochées (hors favoris et anomalies), en cascade.</p>
-          <div class="express-tiers">${[0, 1, 2, 3, 4, 5, 6, 7].map((t) => game.expressUnlocked(t)
+          <div class="express-tiers">${expressShown().map((t) => game.expressUnlocked(t)
             ? `<label class="switch" data-r="${RARITIES[t].id}"><input type="checkbox" value="${t}" ${expressTiers.has(t) ? 'checked' : ''}> <span class="rtxt">${RARITIES[t].name}</span> <small>${game.byTier()[t]}</small></label>`
             : `<span class="xp-locked" data-r="${RARITIES[t].id}" title="Fais une fusion de ${FUSE_COUNT} ${RARITIES[t].name} pour la débloquer">🔒 <span class="rtxt">${RARITIES[t].name}</span></span>`).join('')}</div>
           <p class="small muted">🔒 Une rareté se débloque ici dès que tu as fusionné <b>${FUSE_COUNT} pixels de cette rareté</b> à la main, une fois.</p></div>
@@ -1049,8 +1048,8 @@ function viewPick() {
 /** Animation de fusion : les 5 pixels tourbillonnent, des pixels au hasard défilent, puis le nouveau tombe. */
 function fuseAnim(parents, res, done) {
   clearTimeout(autoTimer);
-  if (calm()) { // pas d'animation de fusion : l'ouverture choisie, ou le résultat tout simple
-    if (animOn(res.tier)) { onRevealClose = done; reveal(res); return; }
+  if (!fuseShow() || animOff(res.tier)) { // pas d'animation de fusion : l'ouverture choisie, ou le résultat tout simple
+    if (opens(res.tier)) { onRevealClose = done; reveal(res); return; }
     sfx.fuse(); done();
     const el = h(`<div class="express-sum"><h2>⚗️ Fusion réussie !</h2><div class="best"></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="ok">Super !</button></div></div>`);
     el.querySelector('.best').append(pixelCanvas(it(res.id, { effect: res.effect, anomaly: res.anomaly }), 140), h(`<p><b>${esc(genesOf(res.id).name)}</b> ${rarityTag(res.rarity)}</p>`));
