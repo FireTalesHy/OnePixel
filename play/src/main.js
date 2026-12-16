@@ -3,7 +3,7 @@ import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_CHANCE } from '.
 import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICKAXES, multLabel, EVENT_CHECK_SECS, HOLD_MS } from './data/meta.js';
 import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, legendId } from './core/game.js';
 import { LEGEND_MIN_TIER } from './data/legends.js';
-import { genes, genesOf, parseId, pixelId, randomSeed } from './core/procgen.js';
+import { genes, genesOf, parseId, tierOf, pixelId, randomSeed } from './core/procgen.js';
 import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
@@ -28,13 +28,19 @@ sound.on = S.settings.sound;
 let reloading = false, lastSaved = '';
 const save = () => {
   if (reloading) return; // on remplace la sauvegarde par celle du compte : ne pas l'écraser
-  const j = JSON.stringify(S);
+  const j = JSON.stringify(S), f = fingerprint(j);
   try { localStorage.setItem(KEY, j); } catch { /* stockage plein ou privé */ }
-  const f = fingerprint();
   if (f !== lastSaved) { if (lastSaved) cloudDirty(); lastSaved = f; }
 };
 // ce qui compte comme une vraie progression (le temps de jeu qui défile seul ne déclenche pas d'envoi)
-const fingerprint = () => JSON.stringify({ ...S, stats: { ...S.stats, playtime: 0 } });
+const fingerprint = (j = JSON.stringify(S)) => j.replace(/"playtime":[\d.]+/, '"playtime":0');
+
+// ---------- mode « Réduire les animations » : rien ne bouge, sauf les ouvertures que le joueur a choisies ----------
+const sysCalm = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = () => S.settings.calm ?? (S.settings.reduced || sysCalm.matches);
+const calmClass = () => document.documentElement.classList.toggle('calm', calm());
+calmClass();
+const smooth = () => (calm() ? 'auto' : 'smooth');
 setInterval(save, 5000);
 addEventListener('visibilitychange', () => document.hidden && save());
 addEventListener('pagehide', () => { save(); cloudFlush(true); });
@@ -62,8 +68,7 @@ function header() {
   if (!holding) setCredits(S.credits);
   levelUI();
   $('#btn-sound').textContent = S.settings.sound ? '🔊' : '🔇';
-  const n = game.byTier();
-  setDot('fuse', game.suggestions().length > 0);
+  setDot('fuse', game.hasSuggestion());
   setDot('pick', !!game.nextPickaxe() && S.credits >= game.nextPickaxe().cost);
   setDot('shop', UPGRADES.some((u) => game.lvl(u.id) < u.max && S.credits >= upgradeCost(u, game.lvl(u.id))));
   setDot('col', S.inv.length >= game.capacity() * 0.9);
@@ -99,7 +104,7 @@ function setCredits(target, ms = 650) {
   cancelAnimationFrame(creditTween);
   const from = shownCredits, t0 = performance.now(), el = $('#credits');
   if (!el) return;
-  if (Math.abs(target - from) < 1 || S.settings.reduced) { shownCredits = target; el.textContent = fmt(target); return; }
+  if (Math.abs(target - from) < 1 || calm()) { shownCredits = target; el.textContent = fmt(target); return; }
   const step = (now) => {
     const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
     shownCredits = from + (target - from) * e;
@@ -117,14 +122,16 @@ function levelUI() {
   const c = $('#lvl'); if (c) c.title = `Niveau ${S.level} · ${S.xp} / ${need} XP`;
 }
 const gfx = new FX($('#fxlayer'));
+gfx.off = calm;
 function floater(x, y, html, cls = '', delay = 0) {
+  if (calm()) return;
   const el = h(`<div class="floater ${cls}" style="left:${x}px;top:${y}px;animation-delay:${delay}s">${html}</div>`);
   document.body.append(el);
   setTimeout(() => el.remove(), 1600 + delay * 1000);
 }
 function coins(fromEl, n, done) {
   const to = $('#credits')?.closest('.chip');
-  if (!fromEl || !to || S.settings.reduced || !n) { done?.(); return; }
+  if (!fromEl || !to || calm() || !n) { done?.(); return; }
   const a = fromEl.getBoundingClientRect(), b = to.getBoundingClientRect();
   let left = n;
   for (let i = 0; i < n; i++) {
@@ -143,7 +150,9 @@ function coins(fromEl, n, done) {
 }
 const bannerQ = [];
 let bannerOn = false;
-function banner(o) { bannerQ.push(o); if (!bannerOn) nextBanner(); }
+function banner(o) {
+  if (calm()) { toast(`${o.icon ? `<span class="t-ico">${o.icon}</span> ` : ''}<b>${o.title}</b>${o.sub ? `<br><span class="small muted">${o.sub}</span>` : ''}`, 'gold'); return; }
+  bannerQ.push(o); if (!bannerOn) nextBanner(); }
 function nextBanner() {
   const o = bannerQ.shift();
   if (!o) { bannerOn = false; return; }
@@ -238,23 +247,29 @@ function pressFx() {
   gfx.burst({ x: r.left + r.width / 2, y: r.top + r.height / 2, n: 18, colors: ['#fff', '#ff3df2', '#21e6ff'], speed: [2, 6], size: [2, 4], life: [0.3, 0.6], gravity: 0.05 });
   gfx.ring({ x: r.left + r.width / 2, y: r.top + r.height / 2, color: '#fff', r0: 30, r1: 140, width: 4, life: 0.4 });
 }
+let startBg = () => {};
 (function background() {
   const cv = $('#bg'), ctx = cv.getContext('2d');
   const cols = ['#ef2234', '#ff3346', '#a50d1f', '#ff8a95', '#ffb81c'];
   const parts = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), s: 2 + Math.random() * 5, v: 0.00004 + Math.random() * 0.00012, a: 0.06 + Math.random() * 0.22, ph: Math.random() * 6.28, c: cols[Math.floor(Math.random() * cols.length)] }));
+  let W = 0, H = 0, last = 0, on = false;
+  const size = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };
+  addEventListener('resize', size); size();
   const loop = (now) => {
-    if (!document.hidden && !S.settings.reduced) {
-      const W = (cv.width = innerWidth), H = (cv.height = innerHeight);
-      for (const p of parts) {
-        p.y -= p.v * 16; if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
-        ctx.globalAlpha = p.a * (0.6 + 0.4 * Math.sin(now / 900 + p.ph));
-        ctx.fillStyle = p.c;
-        ctx.fillRect(p.x * W + Math.sin(now / 2000 + p.ph) * 12, p.y * H, p.s, p.s);
-      }
-    }
+    if (calm()) { on = false; ctx.clearRect(0, 0, W, H); return; }
     requestAnimationFrame(loop);
+    if (now - last < 31 || !$('#reveal').hidden) return; // 30 images par seconde, et rien derrière une révélation
+    const dt = Math.min(60, now - last); last = now;
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      p.y -= p.v * dt; if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
+      ctx.globalAlpha = p.a * (0.6 + 0.4 * Math.sin(now / 900 + p.ph));
+      ctx.fillStyle = p.c;
+      ctx.fillRect(p.x * W + Math.sin(now / 2000 + p.ph) * 12, p.y * H, p.s, p.s);
+    }
   };
-  requestAnimationFrame(loop);
+  startBg = () => { if (!on && !calm()) { on = true; requestAnimationFrame(loop); } };
+  startBg();
 })();
 
 // ---------- événements aléatoires ----------
@@ -286,6 +301,7 @@ const VIEWS = { gen: viewGen, col: viewCol, fuse: viewFuse, pick: viewPick, shop
 $('#tabs').onclick = (e) => { const b = e.target.closest('button[data-tab]'); if (b) go(b.dataset.tab); };
 $('#btn-sound').onclick = () => { S.settings.sound = sound.on = !S.settings.sound; header(); };
 function go(t) {
+  if (tab !== t) colState.n = fuseShown = 0;
   tab = t;
   for (const b of $$('.tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   render();
@@ -325,8 +341,9 @@ function viewGen() {
       <section class="panel"><h3>Derniers pixels</h3><div class="history" id="history"></div></section>
       <section class="panel"><h3>Réglages</h3><div class="col-gap">
         ${game.lvl('auto') ? `<label class="switch"><input type="checkbox" id="auto" ${S.auto ? 'checked' : ''}> Auto-générateur</label>` : '<span class="muted small">🤖 L\'Auto-générateur se débloque à l\'Atelier.</span>'}
-        <label class="switch"><input type="checkbox" id="spin" ${S.settings.spin ? 'checked' : ''}> Tirage animé</label>
-        <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">Une fois une animation vue, tu peux la couper : le pixel s'affiche alors directement, sans grand écran ni pause. Une première découverte est toujours montrée.</p><div class="anim-list" id="anim-list"></div></div>
+        <label class="switch"><input type="checkbox" id="calm" ${calm() ? 'checked' : ''}> Réduire les animations</label>
+        <label class="switch"><input type="checkbox" id="spin" ${S.settings.spin && !calm() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Tirage animé</label>
+        <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">${calm() ? 'Plus rien ne bouge dans le jeu. Touche une rareté pour garder quand même son animation d\'ouverture.' : 'Une fois une animation vue, tu peux la couper : le pixel s\'affiche alors directement, sans grand écran ni pause. Une première découverte est toujours montrée.'}</p><div class="anim-list" id="anim-list"></div></div>
         <span class="muted small">Espace pour générer · ${game.perRoll()} pixel${game.perRoll() > 1 ? 's' : ''} par génération · collection ${S.inv.length} / ${game.capacity()}</span>
       </div></section>
     </div>
@@ -345,13 +362,28 @@ function viewGen() {
   el.querySelector('#btn-gen').onclick = doGenerate;
   const auto = el.querySelector('#auto');
   if (auto) auto.onchange = () => { S.auto = auto.checked; scheduleAuto(); };
+  el.querySelector('#calm').onchange = (e) => { S.settings.calm = e.target.checked; applyCalm(); };
   el.querySelector('#spin').onchange = (e) => { S.settings.spin = e.target.checked; };
   fillAnimFilter(el.querySelector('#anim-list'));
-  el.querySelector('.scroll-hint').onclick = (e) => { e.preventDefault(); $('#below')?.scrollIntoView({ behavior: 'smooth' }); };
+  el.querySelector('.scroll-hint').onclick = (e) => { e.preventDefault(); $('#below')?.scrollIntoView({ behavior: smooth() }); };
   queueMicrotask(() => { showResults(lastResults, false); pickMeter(); comboUI(); });
   return el;
 }
+function applyCalm() {
+  calmClass(); gfx.stop(); stageFX?.stop(); startBg(); save();
+  const y = scrollY; render(); scrollTo(0, y);
+}
+sysCalm.addEventListener?.('change', () => { if (S.settings.calm == null) applyCalm(); });
 function fillHistory(box) {
+  // un tirage n'ajoute qu'une vignette : on garde les autres
+  const ids = S.history.map((x) => `${x.id}${x.e}${x.a}`), old = box.ids;
+  box.ids = ids;
+  if (old?.length && ids.length > 1 && ids.slice(1).every((k, i) => k === old[i])) {
+    const x = S.history[0], c = pixelCanvas(it(x.id, { effect: x.e, anomaly: x.a }), 40);
+    c.title = genesOf(x.id).name; box.prepend(c);
+    while (box.children.length > 30) box.lastChild.remove();
+    return;
+  }
   box.innerHTML = '';
   for (const x of S.history.slice(0, 30)) { const c = pixelCanvas(it(x.id, { effect: x.e, anomaly: x.a }), 40); c.title = genesOf(x.id).name; box.append(c); }
   if (!S.history.length) box.append(h('<span class="muted small">Rien pour l\'instant.</span>'));
@@ -412,7 +444,7 @@ function fillerId() {
 }
 function shuffle(res, done) {
   const big = $('#big');
-  if (!big || !S.settings.spin || S.settings.reduced) return done();
+  if (!big || !S.settings.spin || calm()) return done();
   const top = Math.max(...res.map((r) => r.tier));
   const size = BIG(), dpr = Math.min(2, devicePixelRatio || 1);
   big.innerHTML = ''; $('#big-info').innerHTML = '<div class="nm shuffling">…</div>'; $('#extras').innerHTML = '';
@@ -427,7 +459,7 @@ function shuffle(res, done) {
   const extra = ((top >= 2 ? 400 : 0) + (top >= 3 ? 400 : 0) + (top >= 4 ? 300 * Math.min(8, top - 3) : 0)) * animSpeed(best, res.luck);
   const dur = Math.max(1000, game.rollTime() * 1300) + extra;
   const t0 = performance.now();
-  let last = 0, cur = fillerId(), skip = false;
+  let last = 0, cur = fillerId(), drawn = '', skip = false;
   const nm = $('#big-info .nm');
   big.onclick = () => { skip = true; };
   const frame = (now) => {
@@ -442,8 +474,11 @@ function shuffle(res, done) {
       cv.classList.remove('tickpop'); void cv.offsetWidth; cv.classList.add('tickpop');
       sfx.tick(g.rarity);
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
-    drawPixel(ctx, cv.width / 2, cv.height / 2, cv.width, it(cur), now / 1000, { still: true });
+    if (drawn !== cur) {
+      drawn = cur;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+      drawPixel(ctx, cv.width / 2, cv.height / 2, cv.width, it(cur), now / 1000, { still: true });
+    }
     if (k < 1) requestAnimationFrame(frame);
     else { big.onclick = null; cv.style.transform = ''; cv.style.filter = ''; done(); }
   };
@@ -457,14 +492,14 @@ function ensureStageFX() {
   if (!cv) return null;
   if (!stageFX || stageFX.cv !== cv) {
     stageFX?.stop();
-    stageFX = new FX(cv);
+    stageFX = new FX(cv); stageFX.off = calm;
     stageFX.onShake = (x, y) => { const st = $('.hero-gen'); if (st) st.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; };
   }
   return stageFX;
 }
 function stageEffects(res) {
   const fx = ensureStageFX();
-  if (!fx || S.settings.reduced) return;
+  if (!fx || calm()) return;
   fx.size();
   const base = fx.cv.getBoundingClientRect(), cvs = [$('#big canvas'), ...$$('#extras canvas')];
   const top = res.reduce((a, b) => (b.tier > a.tier ? b : a), res[0]);
@@ -487,7 +522,7 @@ function stageEffects(res) {
 /** La rareté claque à l'écran : étincelles autour du titre, tremblement, son. */
 function titleFx(r) {
   const t = $('#big-info .rbx');
-  if (!t || S.settings.reduced) return;
+  if (!t || calm()) return;
   const b = t.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, pal = TIER_PALETTES[r.tier];
   setTimeout(() => {
     gfx.burst({ x, y, n: 10 + r.tier * 8, colors: [...pal, '#fff'], speed: [1.5, 3 + r.tier * 0.6], size: [2, 5], shape: 'star', glow: r.tier >= 3, life: [0.4, 0.9], gravity: 0.03 });
@@ -531,32 +566,33 @@ function doGenerate() {
     pickMeter(); release();
     // plus ta chance rend une rareté courante, plus son animation raccourcit (une vraie découverte reste longue)
     const sp = animSpeed(top, res.luck);
-    const big = (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (top.isNew || top.newAnomaly || (sp > 0.3 && !animOff(top.tier)));
+    const big = calm() ? animOn(top.tier) : (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (top.isNew || top.newAnomaly || (sp > 0.3 && !animOff(top.tier)));
     // pause pour savourer : courte jusqu'à Divin, puis de plus en plus longue (jusqu'à 20 s pour ONE)
-    const hold = ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale * sp;
+    const hold = calm() && !big ? 0 : ((HOLD_MS[top.tier] || 0) + (top.isNew && top.tier >= 3 ? 700 : 0)) * holdScale * sp;
     if (big) setTimeout(() => reveal(top, hold, sp), top.tier >= 4 ? 250 : 120);
     else if (hold) holdUI(hold);
     setTimeout(() => {
       busy = false;
       const b = $('#btn-gen'); if (b) { b.disabled = false; b.classList.remove('holding'); }
-      if (tab === 'gen') { const hh = $('#history'); if (hh) fillHistory(hh); const d = $('#daily'); if (d) d.replaceChildren(...dailyCards()); }
+      if (tab === 'gen') { const hh = $('#history'); if (hh) fillHistory(hh); const d = $('#daily'); const k = JSON.stringify([S.daily, S.dailyFound.length]); if (d && d.key !== k) { d.key = k; d.replaceChildren(...dailyCards()); } }
       if (!big) scheduleAuto();
     }, Math.max(hold, cool - (performance.now() - t0)));
   });
 }
 /** Raretés à grande animation (Épique et au-dessus) : on peut couper celles déjà vues. */
+const animOn = (t) => Array.isArray(S.settings.animOn) && S.settings.animOn.includes(t); // mode calme : liste de ce qu'on garde
 const animOff = (t) => Array.isArray(S.settings.animOff) && S.settings.animOff.includes(t);
 function fillAnimFilter(box) {
   if (!box) return;
   box.replaceChildren();
   [...RARITIES].map((r, i) => [r, i]).filter(([, i]) => i >= 3).reverse().forEach(([r, i]) => {
-    const seen = S.found[i] > 0;
-    const b = h(`<button type="button" class="anim-chip ${seen ? (animOff(i) ? 'off' : 'on') : 'locked'}" data-r="${r.id}" ${seen ? '' : 'disabled'} aria-pressed="${seen && !animOff(i)}" title="${seen ? (animOff(i) ? 'Animation coupée : touche pour la réactiver' : 'Animation active : touche pour la couper') : 'Pas encore vue'}">
-      <span class="rtxt">${seen ? r.name : '???'}</span><i>${seen ? (animOff(i) ? '✕' : '✓') : '🔒'}</i></button>`);
+    const quiet = calm(), seen = S.found[i] > 0 || quiet, on = quiet ? animOn(i) : !animOff(i);
+    const b = h(`<button type="button" class="anim-chip ${seen ? (on ? 'on' : 'off') : 'locked'}" data-r="${r.id}" ${seen ? '' : 'disabled'} aria-pressed="${seen && on}" title="${seen ? (on ? 'Animation active : touche pour la couper' : 'Animation coupée : touche pour la voir') : 'Pas encore vue'}">
+      <span class="rtxt">${seen ? r.name : '???'}</span><i>${seen ? (on ? '✓' : '✕') : '🔒'}</i></button>`);
     if (seen) b.onclick = () => {
-      const set = new Set(S.settings.animOff || []);
+      const k = quiet ? 'animOn' : 'animOff', set = new Set(S.settings[k] || []);
       set.has(i) ? set.delete(i) : set.add(i);
-      S.settings.animOff = [...set].sort((a, c) => a - c);
+      S.settings[k] = [...set].sort((a, c) => a - c);
       save(); fillAnimFilter(box); sfx.click?.();
     };
     box.append(b);
@@ -573,7 +609,7 @@ function animSpeed(r, luck = 1) {
   let k = Math.min(1, Math.log10(left) / Math.min(Math.log10(odds), 4)); // au-delà de 1 sur 10 000 : pleine durée
   k = 0.15 + 0.85 * Math.max(0, k);
   if (r.isNew || r.newAnomaly) k = Math.max(k, 0.6);
-  else if (animOff(r.tier)) return 0.15; // animation coupée par le joueur
+  else if (!calm() && animOff(r.tier)) return 0.15; // animation coupée par le joueur
   return Math.min(1, k);
 }
 /** Le bouton se recharge pendant la pause : on voit qu'il faut attendre et combien de temps. */
@@ -585,7 +621,7 @@ function holdUI(ms) {
   const lab = b.querySelector('.gb-label');
   if (lab) { lab.textContent = '✨ BRAVO !'; setTimeout(() => { lab.textContent = 'GÉNÉRER'; }, ms); }
 }
-function shuffleGo(res, done) { if (!S.settings.spin || S.settings.reduced) strike(res); shuffle(res, done); }
+function shuffleGo(res, done) { if (!S.settings.spin || calm()) strike(res); shuffle(res, done); }
 function scheduleAuto() {
   clearTimeout(autoTimer);
   if (!S.auto || !game.lvl('auto')) return;
@@ -771,7 +807,18 @@ function closeReveal() {
 // =====================================================================
 // COLLECTION
 // =====================================================================
-const colState = { rarity: 'all', sort: 'rare' };
+const colState = { rarity: 'all', sort: 'rare', n: 0 };
+const PAGE = 60;
+/** Remplit une grille par paquets, à mesure qu'on descend. Renvoie le nombre de cartes via onCount (pour garder la position). */
+function paged(grid, list, make, start, onCount) {
+  let i = 0;
+  const end = h('<i class="more-cards" aria-hidden="true"></i>');
+  const more = (n) => { const f = document.createDocumentFragment(); for (const stop = Math.min(list.length, i + n); i < stop; i++) f.append(make(list[i])); grid.append(f); onCount?.(i); if (i < list.length) grid.append(end); else end.remove(); };
+  more(Math.max(PAGE, start || 0));
+  if (i >= list.length) return;
+  const io = new IntersectionObserver((es) => { if (!es.some((e) => e.isIntersecting)) return; more(PAGE); io.unobserve(end); if (i < list.length) io.observe(end); }, { rootMargin: '900px' });
+  io.observe(end);
+}
 function viewCol() {
   const n = game.byTier(), cap = game.capacity();
   const el = h(`<section>
@@ -782,16 +829,17 @@ function viewCol() {
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
     <div class="grid" id="grid"></div>
   </section>`);
-  const rf = el.querySelector('#rf');
+  const rf = el.querySelector('#rf'), all = Array(RARITIES.length).fill(0);
+  for (const x of S.inv) all[tierOf(x.id)]++;
   for (const r of [{ id: 'all', name: 'Toutes' }, ...[...RARITIES].reverse()]) {
-    const k = r.id === 'all' ? S.inv.length : S.inv.filter((x) => parseId(x.id).tier === RARITIES.indexOf(r)).length;
+    const k = r.id === 'all' ? S.inv.length : all[RARITIES.indexOf(r)];
     const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${r.id !== 'all' ? `data-r="${r.id}"` : ''}>${r.id !== 'all' ? `<span class="rtxt">${r.name}</span>` : r.name} <small>${k}</small></button>`);
-    b.onclick = () => { colState.rarity = r.id; render(); };
+    b.onclick = () => { colState.rarity = r.id; colState.n = 0; render(); };
     rf.append(b);
   }
   const sort = el.querySelector('#sort');
   sort.value = colState.sort;
-  sort.onchange = () => { colState.sort = sort.value; render(); };
+  sort.onchange = () => { colState.sort = sort.value; colState.n = 0; render(); };
   const doRecycle = (t) => { const r = game.recycleUpTo(t); if (!r.count) { toast('Rien à recycler (les favoris et les anomalies sont gardés).'); return; } sfx.buy(); toast(`♻ ${fmt(r.count)} pixels recyclés : +${fmt(r.credits)} ◆`); render(); };
   el.querySelector('#xp0').onclick = () => (expressList().length ? express(expressList()) : (toast(`🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté : elle se débloque dans la Fusion express.`), go('fuse')));
   el.querySelector('#rc0').onclick = () => doRecycle(0);
@@ -810,7 +858,7 @@ function viewCol() {
       for (const l of show) {
         const id = legendId(l), ok = have.has(id);
         const c = h(`<div class="pcard ${ok ? 'got' : ''}" data-r="${rid}" title="${ok ? esc(l.name) : '???'}"></div>`);
-        c.append(pixelCanvas(it(id), t >= 15 ? 84 : t >= 12 ? 70 : 54, { animate: ok }), h(`<span class="pn">${ok ? esc(l.name) : '???'}</span>`));
+        c.append(pixelCanvas(it(id), t >= 15 ? 84 : t >= 12 ? 70 : 54, { animate: ok, lazy: true }), h(`<span class="pn">${ok ? esc(l.name) : '???'}</span>`));
         cards.append(c);
       }
       if (show.length < all.length) cards.append(h(`<div class="pcard more"><b>+${fmt(all.length - show.length)}</b><span class="pn">à trouver</span></div>`));
@@ -820,16 +868,16 @@ function viewCol() {
   if (pan.open) buildPantheon();
   pan.addEventListener('toggle', () => { if (pan.open) buildPantheon(); });
   const grid = el.querySelector('#grid');
-  let list = S.inv.filter((x) => colState.rarity === 'all' || RARITIES[parseId(x.id).tier].id === colState.rarity);
-  list = [...list].sort((a, b) => colState.sort === 'new' ? b.u - a.u : colState.sort === 'fav' ? (b.f - a.f) || (parseId(b.id).tier - parseId(a.id).tier) : (parseId(b.id).tier - parseId(a.id).tier) || (b.u - a.u));
-  for (const x of list.slice(0, 400)) grid.append(card(x));
+  let list = S.inv.filter((x) => colState.rarity === 'all' || RARITIES[tierOf(x.id)].id === colState.rarity);
+  list = [...list].sort((a, b) => colState.sort === 'new' ? b.u - a.u : colState.sort === 'fav' ? (b.f - a.f) || (tierOf(b.id) - tierOf(a.id)) : (tierOf(b.id) - tierOf(a.id)) || (b.u - a.u));
+  paged(grid, list, card, colState.n, (n) => { colState.n = n; });
   if (!list.length) grid.append(h('<div class="empty">Rien ici pour l\'instant. Va générer !</div>'));
   return el;
 }
 function card(x) {
   const px = genesOf(x.id), size = px.tier >= 8 ? 120 : px.tier >= 5 ? 96 : px.tier >= 3 ? 76 : 64;
   const c = h(`<button class="card ${px.tier >= 8 ? 'xl' : px.tier >= 5 ? 'lg' : ''}" data-r="${px.rarity}">${x.f ? '<span class="fav">★</span>' : ''}${x.a ? '<span class="cnt">⚠</span>' : ''}</button>`);
-  c.append(pixelCanvas(it(x.id, { effect: x.e, anomaly: x.a }), size, { animate: px.tier >= 5 }), h(`<span class="nm">${esc(nameOf(x.id, x.a))}</span>`), h(`<span class="rar">${RARITY_BY_ID[px.rarity].name}</span>`));
+  c.append(pixelCanvas(it(x.id, { effect: x.e, anomaly: x.a }), size, { animate: px.tier >= 5, lazy: true }), h(`<span class="nm">${esc(nameOf(x.id, x.a))}</span>`), h(`<span class="rar">${RARITY_BY_ID[px.rarity].name}</span>`));
   c.onclick = () => openPixel(x);
   return c;
 }
@@ -869,7 +917,7 @@ function openPixel(x) {
 // =====================================================================
 // FUSION : 4 pixels → toujours 1 pixel (4 de la même rareté : rareté au-dessus)
 // =====================================================================
-let fuseSel = [];
+let fuseSel = [], fuseShown = 0;
 const expressTiers = new Set([0, 1, 2]);
 /** Raretés cochées ET débloquées (déjà fusionnées une fois à la main). */
 const expressList = () => [...expressTiers].filter((t) => game.expressUnlocked(t));
@@ -884,7 +932,7 @@ function express(tiers) {
   r.byTier.map((n, t) => [n, t]).filter(([n]) => n).reverse().forEach(([n, t], i) => f.append(h(`<div data-r="${RARITIES[t].id}" style="animation-delay:${i * 90}ms" class="pop-in"><span class="rar">${RARITIES[t].name}</span><b>+${fmt(n)}</b></div>`)));
   const b = r.best;
   el.querySelector('.best').append(pixelCanvas(it(b.id, { effect: b.effect, anomaly: b.anomaly }), 120, { animate: true }), h(`<p><b>${esc(genesOf(b.id).name)}</b> ${rarityTag(b.rarity)}</p>`));
-  el.querySelector('#ok').onclick = () => { closeModal(); if (b.tier >= 4) { b.fused = true; onRevealClose = () => render(); reveal(b); } else render(); };
+  el.querySelector('#ok').onclick = () => { closeModal(); if (calm() ? animOn(b.tier) : b.tier >= 4) { b.fused = true; onRevealClose = () => render(); reveal(b); } else render(); };
   modal(el);
   header();
 }
@@ -938,26 +986,24 @@ function viewFuse() {
     } else { delete out.dataset.r; out.append(h('<div class="out-ph dim">?</div>'), h(`<span class="small muted">${FUSE_COUNT - fuseSel.length} à ajouter</span>`)); }
     el.querySelector('#go').disabled = fuseSel.length !== FUSE_COUNT;
   };
-  const drawInv = () => {
-    inv.innerHTML = '';
-    const list = [...S.inv].sort((a, b) => a.f - b.f || parseId(b.id).tier - parseId(a.id).tier || b.u - a.u);
-    const full = fuseSel.length >= FUSE_COUNT;
-    for (const x of list.slice(0, 300)) {
-      const sel = fuseSel.includes(x.u), off = x.f || (full && !sel);
-      const c = card(x);
-      c.classList.toggle('sel', sel); c.classList.toggle('off', off);
-      if (x.f) c.title = 'Favori : protégé de la fusion';
-      c.onclick = () => {
-        if (sel) fuseSel = fuseSel.filter((u) => u !== x.u);
-        else if (x.f) { sfx.fail(); toast('Ce pixel est en favori : retire-le des favoris pour le fusionner.'); return; }
-        else if (full) { sfx.fail(); toast(`Le creuset est plein (${FUSE_COUNT}).`); return; }
-        else fuseSel.push(x.u);
-        sfx.click(); drawSlots(); drawInv();
-      };
-      inv.append(c);
-    }
-    if (!list.length) inv.append(h('<div class="empty">Aucun pixel pour l\'instant. Va générer !</div>'));
-  };
+  const cards = new Map(); // numéro du pixel -> sa carte
+  const mark = (x, c) => { const sel = fuseSel.includes(x.u); c.classList.toggle('sel', sel); c.classList.toggle('off', x.f || (fuseSel.length >= FUSE_COUNT && !sel)); };
+  const drawInv = () => { for (const [x, c] of cards) mark(x, c); };
+  const list = [...S.inv].sort((a, b) => a.f - b.f || tierOf(b.id) - tierOf(a.id) || b.u - a.u);
+  paged(inv, list, (x) => {
+    const c = card(x);
+    cards.set(x, c); mark(x, c);
+    if (x.f) c.title = 'Favori : protégé de la fusion';
+    c.onclick = () => {
+      if (fuseSel.includes(x.u)) fuseSel = fuseSel.filter((u) => u !== x.u);
+      else if (x.f) { sfx.fail(); toast('Ce pixel est en favori : retire-le des favoris pour le fusionner.'); return; }
+      else if (fuseSel.length >= FUSE_COUNT) { sfx.fail(); toast(`Le creuset est plein (${FUSE_COUNT}).`); return; }
+      else fuseSel.push(x.u);
+      sfx.click(); drawSlots(); drawInv();
+    };
+    return c;
+  }, fuseShown, (n) => { fuseShown = n; });
+  if (!list.length) inv.append(h('<div class="empty">Aucun pixel pour l\'instant. Va générer !</div>'));
   el.querySelector('#clear').onclick = () => { fuseSel = []; drawSlots(); drawInv(); };
   el.querySelector('#go').onclick = () => {
     const parents = fuseSel.map((u) => game.item(u));
@@ -971,7 +1017,7 @@ function viewFuse() {
       if (unlocked != null) { expressTiers.add(unlocked); sfx.badge(); toast(`⚡ <b>${RARITIES[unlocked].name}</b> débloqué dans la Fusion express !`, 'gold'); }
     });
   };
-  drawSlots(); drawInv();
+  drawSlots();
   return el;
 }
 
@@ -996,13 +1042,22 @@ function viewPick() {
     box.append(c);
   });
   // la pioche suivante (ou l'actuelle) est amenée à l'écran
-  setTimeout(() => el.querySelector('.pick:not(.owned):not(.locked), .pick.current')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
+  setTimeout(() => el.querySelector('.pick:not(.owned):not(.locked), .pick.current')?.scrollIntoView({ block: 'center', behavior: smooth() }), 80);
   return el;
 }
 
 /** Animation de fusion : les 5 pixels tourbillonnent, des pixels au hasard défilent, puis le nouveau tombe. */
 function fuseAnim(parents, res, done) {
   clearTimeout(autoTimer);
+  if (calm()) { // pas d'animation de fusion : l'ouverture choisie, ou le résultat tout simple
+    if (animOn(res.tier)) { onRevealClose = done; reveal(res); return; }
+    sfx.fuse(); done();
+    const el = h(`<div class="express-sum"><h2>⚗️ Fusion réussie !</h2><div class="best"></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="ok">Super !</button></div></div>`);
+    el.querySelector('.best').append(pixelCanvas(it(res.id, { effect: res.effect, anomaly: res.anomaly }), 140), h(`<p><b>${esc(genesOf(res.id).name)}</b> ${rarityTag(res.rarity)}</p>`));
+    el.querySelector('#ok').onclick = closeModal;
+    modal(el);
+    return;
+  }
   const box = openOverlay(RARITY_BY_ID[res.rarity].color);
   const fx = overlayFX;
   onRevealClose = done;
@@ -1174,7 +1229,7 @@ async function openProfile(id) {
 }
 
 // ---------- démarrage ----------
-startPixelLoop(() => S.settings.reduced);
+startPixelLoop((c) => calm() && !c.closest('#reveal'));
 game.afterChange();
 render();
 scheduleAuto();

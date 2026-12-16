@@ -193,7 +193,6 @@ p { margin: 4px 0; }
 
 .empty { padding: 30px; text-align: center; color: var(--muted); }
 .tip { border-left: 3px solid var(--accent2); padding: 8px 12px; background: var(--panel2); border-radius: 0 10px 10px 0; font-size: 14px; margin: 10px 0; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition: none !important; } }
 
 @media (max-width: 600px) {
   .brand small { display: none; }
@@ -358,7 +357,6 @@ p { margin: 4px 0; }
 .tabs button .dot { animation: bumpy .5s, dotPulse 1.6s ease-in-out infinite .5s; }
 @keyframes dotPulse { 50% { transform: scale(1.4); } }
 .history .px-canvas:first-child { animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); outline: 2px solid var(--accent); }
-@media (prefers-reduced-motion: reduce) { #bg, #fxlayer { display: none; } }
 
 /* ---------- générateur v2 : le pixel au centre ---------- */
 .gen2 { display: flex; flex-direction: column; gap: 16px; }
@@ -802,3 +800,14 @@ html.dark .xp-locked { border-color: rgba(255, 255, 255, .2); }
 .prow-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 980px; }
 .pcard.more { justify-content: center; min-height: 96px; opacity: .8; border-style: dashed; }
 .pcard.more b { font: 800 20px var(--chunky, 'Fredoka', sans-serif); }
+
+/* ---------- performances ---------- */
+.grid > .card { content-visibility: auto; contain-intrinsic-size: auto 132px; }
+.more-cards { grid-column: 1 / -1; height: 1px; }
+.asleep, .asleep * { animation: none !important; } /* carte hors écran */
+:is(.card, .pcard, .sc-slot, .mini-res, .slot)[data-r] { animation-timing-function: steps(40) !important; } /* reflet à ~20 images/s */
+/* « Réduire les animations » : plus rien ne bouge, sauf l'ouverture des raretés choisies (#reveal) */
+html.calm :not(#reveal, #reveal *) { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+html.calm :not(#reveal, #reveal *)::before, html.calm :not(#reveal, #reveal *)::after { animation: none !important; transition: none !important; }
+html.calm :is(#bg, #fxlayer, #vignette, .stage-fx, .combo .drain) { display: none; }
+.switch:has(input:disabled) { opacity: .5; }

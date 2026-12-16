@@ -28,11 +28,16 @@ const fx = new FX($('#fx'));
   const cv = $('#bg'), ctx = cv.getContext('2d');
   const cols = ['#ef2234', '#ff3346', '#a50d1f', '#ff8a95', '#ffb81c'];
   const parts = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: 2 + Math.random() * 5, v: 0.00004 + Math.random() * 0.00014, a: 0.06 + Math.random() * 0.25, ph: Math.random() * 6.28, c: pick(cols) }));
+  let W = 0, H = 0, last = 0;
+  const size = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };
+  addEventListener('resize', size); size();
   const loop = (now) => {
-    if (!document.hidden && !reduced) {
-      const W = (cv.width = innerWidth), H = (cv.height = innerHeight), sc = scrollY * 0.00005;
+    if (reduced) return;
+    if (now - last >= 31) {
+      const dt = Math.min(60, now - last), sc = scrollY * 0.00005; last = now;
+      ctx.clearRect(0, 0, W, H);
       for (const p of parts) {
-        p.y -= p.v * 16; if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
+        p.y -= p.v * dt; if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
         ctx.globalAlpha = p.a * (0.6 + 0.4 * Math.sin(now / 900 + p.ph));
         ctx.fillStyle = p.c;
         ctx.fillRect(p.x * W + Math.sin(now / 2000 + p.ph) * 14, ((p.y - sc * p.s) % 1 + 1) % 1 * H, p.s, p.s);

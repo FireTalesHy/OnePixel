@@ -4,6 +4,36 @@ const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// Qualité adaptative, commune à tous les effets : si l'appareil peine, on lance moins de particules (jamais moins de 35 %).
+let quality = 1, slow = 0;
+function measure(dt) {
+  slow = slow * 0.9 + dt * 0.1;
+  if (slow > 1 / 40) quality = Math.max(0.35, quality - 0.02);
+  else if (slow < 1 / 55) quality = Math.min(1, quality + 0.004);
+}
+// Étincelles lumineuses : dessinées une fois (avec leur flou), puis recollées. Un flou par particule et par image coûte très cher.
+const sparks = new Map();
+function spark(color, shape, s, dpr) {
+  const r = Math.max(1, Math.round(s)), key = `${color}|${shape}|${r}|${dpr}`;
+  let c = sparks.get(key);
+  if (c) return c;
+  const pad = r * 1.4 + 8;
+  c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(pad * 2 * dpr); c.half = pad;
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr); g.translate(pad, pad);
+  g.fillStyle = g.shadowColor = color; g.shadowBlur = 8;
+  if (shape === 'star') star(g, r); else g.fillRect(-r / 2, -r / 2, r, r);
+  sparks.set(key, c);
+  if (sparks.size > 400) sparks.delete(sparks.keys().next().value);
+  return c;
+}
+function star(g, s) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.45 : s * 1.3, a = (i * Math.PI) / 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  g.fill();
+}
+
 export class FX {
   constructor(canvas) {
     this.cv = canvas;
@@ -14,19 +44,31 @@ export class FX {
     this.last = 0;
     this.shakeAmt = 0;
     this.onShake = null;
+    this.off = null; // fonction : true = aucun effet (mode « Réduire les animations »)
+    this.dirty = true;
+    this.size();
+    if (typeof ResizeObserver !== 'undefined') { this.ro = new ResizeObserver(() => { this.dirty = true; }); this.ro.observe(canvas); }
+    else addEventListener('resize', () => { this.dirty = true; });
   }
   size() {
-    const r = this.cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    this.dirty = false;
+    const r = this.cv.getBoundingClientRect(), dpr = quality < 0.7 ? 1 : Math.min(2, devicePixelRatio || 1);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     this.dpr = dpr; this.W = r.width; this.H = r.height;
   }
   get cx() { return this.W / 2; }
   get cy() { return this.H / 2; }
-  add(it) { this.items.push({ age: 0, ...it }); this.start(); return this; }
+  add(it) {
+    if (this.off?.() || ((it.k === 'p' || it.k === 'streak') && this.items.length >= (this.W < 700 ? 600 : 1000))) return this;
+    it.age = 0; this.items.push(it); this.start(); return this;
+  }
+  emitter(e) { if (!this.off?.()) { this.emitters.push(e); this.start(); } return this; }
 
   // ----- effets -----
   burst({ x = this.cx, y = this.cy, n = 60, colors = ['#fff'], speed = [2, 8], size = [2, 5], life = [0.6, 1.4], gravity = 0.12, drag = 0.985, shape = 'sq', glow = false } = {}) {
+    if (this.off?.()) return this;
+    n = Math.ceil(n * quality);
     for (let i = 0; i < n; i++) {
       const a = rnd(0, TAU), v = rnd(...speed);
       this.add({ k: 'p', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: rnd(...size), life: rnd(...life), c: typeof colors === 'function' ? colors(i) : pick(colors), g: gravity, drag, shape, spin: rnd(-0.3, 0.3), rot: rnd(0, TAU), glow });
@@ -44,16 +86,15 @@ export class FX {
   }
   /** Pluie continue pendant `dur` secondes (pièces dorées, plumes, confettis…). */
   rain({ dur = 2, rate = 60, colors = ['#ffd84a'], size = [3, 7], up = false, sway = 1, shape = 'sq' } = {}) {
-    this.emitters.push({ t: 0, dur, rate, acc: 0, fn: () => this.add({ k: 'p', x: rnd(0, this.W), y: up ? this.H + 10 : -10, vx: rnd(-0.5, 0.5) * sway, vy: up ? rnd(-3, -1.2) : rnd(1.5, 4), s: rnd(...size), life: 4, c: pick(colors), g: up ? -0.005 : 0.03, drag: 1, shape, spin: rnd(-0.1, 0.1), rot: rnd(0, TAU), sway }) });
-    this.start(); return this;
+    return this.emitter({ t: 0, dur, rate, acc: 0, many: true, fn: () => this.add({ k: 'p', x: rnd(0, this.W), y: up ? this.H + 10 : -10, vx: rnd(-0.5, 0.5) * sway, vy: up ? rnd(-3, -1.2) : rnd(1.5, 4), s: rnd(...size), life: 4, c: pick(colors), g: up ? -0.005 : 0.03, drag: 1, shape, spin: rnd(-0.1, 0.1), rot: rnd(0, TAU), sway }) });
   }
   /** Étoiles qui filent depuis le centre (saut hyperspatial). */
   warp({ dur = 2, rate = 140, colors = ['#bff8ff', '#ffffff', '#9a7bff'] } = {}) {
-    this.emitters.push({ t: 0, dur, rate, acc: 0, fn: () => { const a = rnd(0, TAU), v = rnd(1, 3); this.add({ k: 'streak', x: this.cx, y: this.cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, acc: 1.07, life: 1.6, c: pick(colors) }); } });
-    this.start(); return this;
+    return this.emitter({ t: 0, dur, rate, acc: 0, many: true, fn: () => { const a = rnd(0, TAU), v = rnd(1, 3); this.add({ k: 'streak', x: this.cx, y: this.cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, acc: 1.07, life: 1.6, c: pick(colors) }); } });
   }
   /** Implosion : des particules venues des bords sont aspirées vers le centre (trou noir). */
   implode({ x = this.cx, y = this.cy, n = 160, colors = ['#fff'], life = 1.2, delay = 0 } = {}) {
+    n = Math.ceil(n * quality);
     for (let i = 0; i < n; i++) {
       const a = rnd(0, TAU), d = rnd(Math.max(this.W, this.H) * 0.45, Math.max(this.W, this.H) * 0.8), sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d;
       const t = life * rnd(0.6, 1), f = 1 / (t * 60);
@@ -64,22 +105,22 @@ export class FX {
   glitch({ life = 0.8, delay = 0 } = {}) { return this.add({ k: 'glitch', life, delay }); }
   /** Feux d'artifice répétés pendant `dur` secondes. */
   fireworks({ dur = 3, every = 0.45, colors = ['#fff'] } = {}) {
-    this.emitters.push({ t: 0, dur, rate: 1 / every, acc: 0.99, fn: () => {
+    return this.emitter({ t: 0, dur, rate: 1 / every, acc: 0.99, fn: () => {
       const x = rnd(this.W * 0.15, this.W * 0.85), y = rnd(this.H * 0.12, this.H * 0.55), c = typeof colors === 'function' ? colors() : pick(colors);
       this.burst({ x, y, n: 70, colors: [c, '#fff'], speed: [1.5, 5.5], life: [0.8, 1.5], gravity: 0.05, size: [2, 4], glow: true });
       this.ring({ x, y, color: c, r1: 90, width: 3, life: 0.5 });
     } });
-    this.start(); return this;
   }
-  shake(amount = 10) { this.shakeAmt = Math.max(this.shakeAmt, amount); this.start(); return this; }
+  shake(amount = 10) { if (this.off?.()) return this; this.shakeAmt = Math.max(this.shakeAmt, amount); this.start(); return this; }
   clear() { this.items = []; this.emitters = []; this.ctx.clearRect(0, 0, this.cv.width, this.cv.height); }
 
   // ----- boucle -----
   start() {
     if (this.raf) return;
-    this.last = performance.now();
+    this.last = performance.now(); this.dirty = true;
     const loop = (now) => {
-      const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+      const raw = Math.max(0, (now - this.last) / 1000), dt = Math.min(0.05, raw); this.last = now;
+      if (raw > 0 && raw < 0.5) measure(raw);
       this.step(dt);
       this.raf = this.items.length || this.emitters.length || this.shakeAmt > 0.3 ? requestAnimationFrame(loop) : 0;
       if (!this.raf) this.ctx.clearRect(0, 0, this.cv.width, this.cv.height);
@@ -89,12 +130,12 @@ export class FX {
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; this.clear(); }
 
   step(dt) {
-    this.size();
+    if (this.dirty) this.size();
     const { ctx } = this, f = dt * 60;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
     for (const e of this.emitters) {
-      e.t += dt; e.acc += e.rate * dt;
+      e.t += dt; e.acc += e.rate * dt * (e.many ? quality : 1);
       while (e.acc >= 1) { e.acc -= 1; e.fn(); }
     }
     this.emitters = this.emitters.filter((e) => e.t < e.dur);
@@ -113,7 +154,7 @@ export class FX {
       this.draw(it, k, f);
     }
     this.items = keep;
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; 
   }
 
   draw(it, k, f) {
@@ -123,17 +164,15 @@ export class FX {
         it.vx *= Math.pow(it.drag, f); it.vy = it.vy * Math.pow(it.drag, f) + it.g * f;
         it.x += it.vx * f + (it.sway ? Math.sin(it.age * 3 + it.rot) * 0.6 * it.sway : 0); it.y += it.vy * f; it.rot += it.spin * f;
         ctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
-        ctx.fillStyle = it.c;
-        if (it.glow) { ctx.shadowColor = it.c; ctx.shadowBlur = 8; } else ctx.shadowBlur = 0;
-        ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot);
-        if (it.shape === 'star') {
-          ctx.beginPath();
-          for (let i = 0; i < 10; i++) { const r = i % 2 ? it.s * 0.45 : it.s * 1.3, a = (i * Math.PI) / 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-          ctx.fill();
-        } else if (it.shape === 'coin') { ctx.scale(Math.abs(Math.cos(it.age * 6)) + 0.15, 1); ctx.fillRect(-it.s, -it.s, it.s * 2, it.s * 2); ctx.fillStyle = '#fff8'; ctx.fillRect(-it.s * 0.4, -it.s, it.s * 0.5, it.s * 2); }
-        else if (it.shape === 'feather') { ctx.fillRect(-it.s * 0.4, -it.s * 1.6, it.s * 0.8, it.s * 3.2); }
-        else ctx.fillRect(-it.s / 2, -it.s / 2, it.s, it.s);
-        ctx.restore();
+        const d = this.dpr, co = Math.cos(it.rot) * d, si = Math.sin(it.rot) * d;
+        ctx.setTransform(co, si, -si, co, it.x * d, it.y * d);
+        if ((it.glow || it.shape === 'star') && (it.shape === 'star' || it.shape === 'sq')) {
+          if (it.glow) { const im = spark(it.c, it.shape, it.s, d); ctx.drawImage(im, -im.half, -im.half, im.half * 2, im.half * 2); }
+          else { ctx.fillStyle = it.c; star(ctx, it.s); }
+        } else if (it.shape === 'coin') { ctx.fillStyle = it.c; ctx.scale(Math.abs(Math.cos(it.age * 6)) + 0.15, 1); ctx.fillRect(-it.s, -it.s, it.s * 2, it.s * 2); ctx.fillStyle = '#fff8'; ctx.fillRect(-it.s * 0.4, -it.s, it.s * 0.5, it.s * 2); }
+        else if (it.shape === 'feather') { ctx.fillStyle = it.c; ctx.fillRect(-it.s * 0.4, -it.s * 1.6, it.s * 0.8, it.s * 3.2); }
+        else { ctx.fillStyle = it.c; ctx.fillRect(-it.s / 2, -it.s / 2, it.s, it.s); }
+        ctx.setTransform(d, 0, 0, d, 0, 0);
         break;
       }
       case 'streak': {
@@ -147,9 +186,10 @@ export class FX {
       }
       case 'ring': {
         const e = 1 - Math.pow(1 - k, 3);
-        ctx.globalAlpha = 1 - k; ctx.strokeStyle = it.c; ctx.lineWidth = it.w * (1 - k) + 1;
-        ctx.shadowColor = it.c; ctx.shadowBlur = 12;
-        ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0, it.r0 + (it.r1 - it.r0) * e), 0, TAU); ctx.stroke();
+        ctx.strokeStyle = it.c;
+        ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0, it.r0 + (it.r1 - it.r0) * e), 0, TAU);
+        ctx.globalAlpha = (1 - k) * 0.22; ctx.lineWidth = it.w * (1 - k) + 11; ctx.stroke();
+        ctx.globalAlpha = 1 - k; ctx.lineWidth = it.w * (1 - k) + 1; ctx.stroke();
         break;
       }
       case 'rays': {
@@ -169,9 +209,11 @@ export class FX {
       }
       case 'flash': ctx.globalAlpha = it.a * (1 - k) ** 2; ctx.fillStyle = it.c; ctx.fillRect(0, 0, this.W, this.H); break;
       case 'bolt': {
-        ctx.globalAlpha = (1 - k) * (Math.random() > 0.2 ? 1 : 0.3);
-        ctx.strokeStyle = it.c; ctx.shadowColor = it.c; ctx.shadowBlur = 16; ctx.lineWidth = it.w;
-        ctx.beginPath(); it.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        const al = (1 - k) * (Math.random() > 0.2 ? 1 : 0.3);
+        ctx.strokeStyle = it.c;
+        ctx.beginPath(); it.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.globalAlpha = al * 0.22; ctx.lineWidth = it.w + 12; ctx.stroke();
+        ctx.globalAlpha = al; ctx.lineWidth = it.w; ctx.stroke();
         ctx.strokeStyle = '#fff'; ctx.lineWidth = it.w * 0.4; ctx.stroke();
         break;
       }

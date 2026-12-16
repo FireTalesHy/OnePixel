@@ -1,7 +1,7 @@
 import { RARITIES, RARITY_BY_ID, MAX_TIER } from '../data/rarities.js';
 import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_CHANCE } from '../data/extras.js';
 import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD, FUSE_COUNT, PICKAXES, STRIKES, EVENTS, EVENT_CHANCE } from '../data/meta.js';
-import { genes, genesOf, parseId, pixelId, randomSeed, hashStr, legendId } from './procgen.js';
+import { genes, genesOf, parseId, tierOf, pixelId, randomSeed, hashStr, legendId } from './procgen.js';
 import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier } from '../data/legends.js';
 
 /** Niveau d'explorateur : XP demandée pour passer au niveau suivant, et récompense. */
@@ -11,6 +11,7 @@ export const levelReward = (level) => 60 * level;
 export const COMBO_WINDOW = 3000, COMBO_MAX = 50;
 export const comboMult = (c) => 1 + Math.min(COMBO_MAX, c) * 0.02;
 export const DAILY_TIER = 3;
+const LEGEND_IDS = new Set(LEGENDS.map(legendId));
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** Semaine ISO (pour l'événement communautaire). */
 export function weekKey(d = new Date()) {
@@ -63,6 +64,9 @@ export function validateSave(raw) {
   for (const k of Object.keys(d.stats)) if (k !== 'bestId' && !Number.isFinite(s.stats[k])) s.stats[k] = d.stats[k];
   s.settings = { ...d.settings, ...(raw.settings || {}) };
   s.settings.animOff = Array.isArray(s.settings.animOff) ? [...new Set(s.settings.animOff.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
+  // mode « Réduire les animations » : raretés que le joueur a choisi de voir quand même
+  s.settings.animOn = Array.isArray(s.settings.animOn) ? [...new Set(s.settings.animOn.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
+  if (typeof s.settings.calm !== 'boolean') delete s.settings.calm; // pas encore choisi : on suit le réglage du système
   s.community = { ...d.community, ...(raw.community || {}) };
   s.auto = !!raw.auto;
   s.badges = (raw.badges || []).filter((b) => BADGES.some((x) => x.id === b));
@@ -72,7 +76,7 @@ export function validateSave(raw) {
   s.inv = (Array.isArray(raw.inv) ? raw.inv : []).filter((x) => x && parseId(x.id)).map((x) => ({ u: Math.floor(num(x.u)), id: x.id, e: x.e || 'none', a: x.a || '', f: !!x.f }));
   s.found = Array.from({ length: RARITIES.length }, (_, i) => Math.floor(num(raw.found?.[i])));
   for (const a of ANOMALIES) if (raw.anomalies?.[a.id]) s.anomalies[a.id] = { total: Math.floor(num(raw.anomalies[a.id].total)), last: parseId(raw.anomalies[a.id].last) ? raw.anomalies[a.id].last : '' };
-  s.legends = (Array.isArray(raw.legends) ? raw.legends : []).filter((id) => LEGENDS.some((l) => legendId(l) === id));
+  s.legends = (Array.isArray(raw.legends) ? raw.legends : []).filter((id) => LEGEND_IDS.has(id));
   s.dailyFound = (raw.dailyFound || []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x)).slice(-60);
   s.showcase = Array.from({ length: 10 }, (_, i) => { const x = raw.showcase?.[i]; return x && parseId(x.s) ? { s: x.s, e: x.e || 'none', a: x.a || '' } : null; });
   s.history = (Array.isArray(raw.history) ? raw.history : []).filter((x) => x && parseId(x.id)).slice(0, 30);
@@ -192,7 +196,7 @@ export class Game {
   trimInventory() {
     const s = this.s;
     let worst = -1;
-    s.inv.forEach((x, i) => { if (x.f) return; if (worst < 0 || parseId(x.id).tier < parseId(s.inv[worst].id).tier) worst = i; });
+    s.inv.forEach((x, i) => { if (x.f) return; if (worst < 0 || tierOf(x.id) < tierOf(s.inv[worst].id)) worst = i; });
     if (worst < 0) return 0;
     return this.recycle([s.inv[worst].u]).credits;
   }
@@ -230,7 +234,7 @@ export class Game {
 
   // ---------- collection ----------
   item(u) { return this.s.inv.find((x) => x.u === u); }
-  recycleValue(x) { return Math.ceil(RARITY_BY_ID[RARITIES[parseId(x.id).tier].id].value * (x.a ? 5 : 1) * 0.5 * (1 + 0.2 * this.lvl('magnet'))); }
+  recycleValue(x) { return Math.ceil(RARITY_BY_ID[RARITIES[tierOf(x.id)].id].value * (x.a ? 5 : 1) * 0.5 * (1 + 0.2 * this.lvl('magnet'))); }
   /** Recycle des pixels (par leur numéro) contre des crédits. Les favoris sont protégés. */
   recycle(uids) {
     const set = new Set(uids), s = this.s;
@@ -245,7 +249,7 @@ export class Game {
   }
   /** Recycle tous les pixels non favoris jusqu'à une rareté donnée (incluse). */
   recycleUpTo(maxTier) {
-    return this.recycle(this.s.inv.filter((x) => !x.f && !x.a && parseId(x.id).tier <= maxTier).map((x) => x.u));
+    return this.recycle(this.s.inv.filter((x) => !x.f && !x.a && tierOf(x.id) <= maxTier).map((x) => x.u));
   }
   toggleFav(u) { const x = this.item(u); if (x) x.f = !x.f; return x?.f; }
 
@@ -295,13 +299,15 @@ export class Game {
     while (again) {
       again = false;
       for (const t of [...allowed].sort((a, b) => a - b)) {
-        for (;;) {
-          const pool = this.s.inv.filter((x) => !x.f && !x.a && parseId(x.id).tier === t).sort((a, b) => a.u - b.u);
-          if (pool.length < FUSE_COUNT) break;
-          const r = this.fuse(pool.slice(0, FUSE_COUNT).map((x) => x.u));
+        const list = () => this.s.inv.filter((x) => !x.f && !x.a && tierOf(x.id) === t).sort((a, b) => a.u - b.u);
+        let pool = list(), at = 0;
+        while (pool.length - at >= FUSE_COUNT) {
+          const r = this.fuse(pool.slice(at, at + FUSE_COUNT).map((x) => x.u));
           if (!r.ok) break;
+          at += FUSE_COUNT;
           results.push(r.result);
           if (cascade && allowed.has(r.result.tier)) again = true;
+          if (r.result.autoRecycled) { pool = list(); at = 0; } // un pixel a été recyclé : la liste a changé
         }
       }
       if (!cascade) break;
@@ -314,14 +320,16 @@ export class Game {
   /** Fusions proposées : pour chaque rareté où l'on a 4 pixels hors favoris, les 4 plus anciens (rareté la plus haute d'abord). */
   suggestions() {
     const by = new Map();
-    for (const x of this.s.inv) { if (x.f) continue; const t = parseId(x.id).tier; if (!by.has(t)) by.set(t, []); by.get(t).push(x); }
+    for (const x of this.s.inv) { if (x.f) continue; const t = tierOf(x.id); if (!by.has(t)) by.set(t, []); by.get(t).push(x); }
     return [...by.entries()].filter(([, l]) => l.length >= FUSE_COUNT).sort((a, b) => b[0] - a[0])
       .map(([t, l]) => ({ tier: t, to: Game.fuseTier([t, t, t, t]), count: Math.floor(l.length / FUSE_COUNT), uids: l.sort((a, b) => a.u - b.u).slice(0, FUSE_COUNT).map((x) => x.u) }));
   }
+  /** Y a-t-il au moins une fusion possible ? (version rapide de suggestions, pour la pastille de l'onglet) */
+  hasSuggestion() { return this.byTier().some((n) => n >= FUSE_COUNT); }
   /** Nombre de pixels disponibles (hors favoris) par rareté. */
   byTier() {
     const n = Array(RARITIES.length).fill(0);
-    for (const x of this.s.inv) if (!x.f) n[parseId(x.id).tier]++;
+    for (const x of this.s.inv) if (!x.f) n[tierOf(x.id)]++;
     return n;
   }
 

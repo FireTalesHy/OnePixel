@@ -20,6 +20,9 @@ export function parseId(id) {
   return { tier: +m[1], seed: parseInt(m[2], 36) >>> 0, hue: m[3] != null ? +m[3] % 360 : undefined };
 }
 
+/** Rareté d'un identifiant déjà validé, sans expression régulière (appelée des milliers de fois sur une grosse collection). */
+export const tierOf = (id) => (id.charCodeAt(2) === 45 ? id.charCodeAt(1) - 48 : (id.charCodeAt(1) - 48) * 10 + id.charCodeAt(2) - 48);
+
 // ---------- couleurs ----------
 const COLOR_NAMES = [
   [15, 'Écarlate', 'rouge'], [40, 'Orangé', 'orange'], [62, 'Doré', 'jaune'], [92, 'Lime', 'vert'], [150, 'Émeraude', 'vert'],
