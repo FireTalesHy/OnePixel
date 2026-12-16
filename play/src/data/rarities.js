@@ -1,5 +1,5 @@
 // Les 21 raretés. odds = 1 chance sur N avec la pioche de départ (×1). value = crédits gagnés à la génération.
-// Calées sur la pioche la plus forte (Quasar, ×2 000) : avec elle, Néant Absolu 1/100 000, OMÉGA 1/200 000, AU-DELÀ 1/500 000, NOMBRE 1/700 000.
+// Calées sur la pioche la plus forte (Quasar, ×2 000) : avec elle, Néant Absolu 1/100 000, OMÉGA 1/200 000, AU-DELÀ 1/500 000.
 export const RARITIES = [
   { id: 'common', name: 'Commun', odds: 2, color: '#c3cbd9', grad: ['#eef1f7', '#a3adc0', '#7d879b'], value: 1 },
   { id: 'uncommon', name: 'Peu commun', odds: 6, color: '#4cf06a', grad: ['#b6ff6e', '#38e05a', '#10a83f'], value: 3 },
@@ -22,11 +22,11 @@ export const RARITIES = [
   { id: 'void', name: 'Néant Absolu', odds: 2e8, color: '#9a6bff', grad: ['#000000', '#2a0a4a', '#9a6bff', '#000000', '#9a6bff', '#000000'], value: 1.4e7 },
   { id: 'omega', name: 'OMÉGA', odds: 4e8, color: '#ffd23f', grad: ['#ffffff', '#ffd23f', '#ff9500', '#ffffff', '#ffd23f', '#ffffff'], value: 2.7e7 },
   { id: 'beyond', name: 'AU-DELÀ', odds: 1e9, color: '#ffffff', grad: ['#ff0040', '#ff9500', '#ffee00', '#00ff88', '#00c8ff', '#6a00ff', '#ff00d4', '#ff0040'], value: 6e7 },
-  // au-dessus de tout : les sept Nombres
+  // hors classement : les Nombres, secrets (jamais tirés par la chance ordinaire ; voir NUMBER_RATE)
   { id: 'number', name: 'NOMBRE', odds: 1.4e9, color: '#c9a6ff', grad: ['#ffffff', '#b9a6ff', '#5ad1ff', '#ffffff', '#ffd23f', '#ff5ce1', '#ffffff'], value: 1e8 },
 ];
 export const MAX_TIER = RARITIES.length - 1;
-/** AU-DELÀ : la rareté qui permet de renaître. Au-dessus, il n'y a que les Nombres. */
+/** AU-DELÀ : la rareté qui permet de renaître. C'est la plus haute. */
 export const REBIRTH_TIER = MAX_TIER - 1;
 export const RARITY_BY_ID = Object.fromEntries(RARITIES.map((r, i) => [r.id, { ...r, tier: i }]));
 export const tierOf = (id) => RARITY_BY_ID[id]?.tier ?? 0;

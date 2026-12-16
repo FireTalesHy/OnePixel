@@ -249,9 +249,9 @@ test('fusion express : une rareté se débloque dès qu\'on l\'a trouvée, et le
   for (const l of [[0], [0, 1], [0, 1, 2]]) { const c = new Game(validateSave(JSON.parse(JSON.stringify(g.s)))), n = c.expressCount(l); assert.ok(n > 0); assert.equal(c.fuseAll(l).count, n); }
 });
 
-test('fusion : marche jusqu\'à AU-DELÀ, avec 3 Néant, 2 OMÉGA ou 2 AU-DELÀ', () => {
-  for (const t of [8, 17, 18, 19]) {
-    const need = fuseNeed(t); assert.equal(need, { 8: 4, 17: 3, 18: 2, 19: 2 }[t]);
+test('fusion : marche jusqu\'à AU-DELÀ, avec 3 Néant, 2 OMÉGA ; rien au-dessus', () => {
+  for (const t of [8, 17, 18]) {
+    const need = fuseNeed(t); assert.equal(need, { 8: 4, 17: 3, 18: 2 }[t]);
     const g = game(11), id = LEGENDS.find((l) => l.tier === t), add = () => { for (let i = 0; i < need; i++) g.s.inv.push({ u: ++g.s.uid, id: legendId(id), e: 'none', a: '', f: false }); };
     add();
     assert.ok(g.fuse(g.s.inv.map((x) => x.u)).ok); assert.ok(g.expressUnlocked(t));
@@ -261,6 +261,7 @@ test('fusion : marche jusqu\'à AU-DELÀ, avec 3 Néant, 2 OMÉGA ou 2 AU-DELÀ'
     assert.equal(r.count, 1); assert.equal(r.best.tier, t + 1);
     assert.ok(validateSave(JSON.parse(JSON.stringify(g.s))).stats.fusedTiers.includes(t));
   }
+  const g = game(12), id = legendId(LEGENDS.find((l) => l.tier === 19)); for (let i = 0; i < 2; i++) g.s.inv.push({ u: ++g.s.uid, id, e: 'none', a: '', f: false }); assert.ok(!g.canFuse(g.s.inv.map((x) => x.u))); assert.equal(g.suggestions().length, 0);
 });
 
 test('rebirth : possible avec la dernière rareté, remet la partie à zéro et garde les bonus pour toujours', () => {
@@ -280,15 +281,15 @@ test('rebirth : possible avec la dernière rareté, remet la partie à zéro et 
   const old = JSON.parse(JSON.stringify(g.s)); delete old.runBest; delete old.rebirths; assert.ok(new Game(validateSave(old)).canRebirth());
 });
 
-test('les Nombres : au-dessus d\'AU-DELÀ, réveillés par lui, sans doublon, protégés', async () => {
+test('les Nombres : secrets, réveillés par le Néant Absolu, sans doublon, protégés', async () => {
   const { NUMBERS } = await import('../play/src/core/game.js');
   assert.equal(NUMBERS.length, 7);
   for (const n of NUMBERS) { const g = genesOf(legendId(n)); assert.equal(g.num, n); assert.equal(g.tier, MAX_TIER); assert.equal(g.legend, null); assert.ok(g.mask.some((m) => m === 1) && g.mask.some((m) => m === 2)); }
   const g = game(3); assert.ok(!g.numbersAwake());
-  g.forceTier = MAX_TIER - 1; g.generate(); assert.ok(g.numbersAwake() && g.canRebirth());
-  let k = 0; while (g.numbersAwake() && k < 2000) { g.generate(); k++; }
+  g.forceTier = 16; g.generate(); assert.ok(!g.numbersAwake()); g.forceTier = 17; g.generate(); assert.ok(g.numbersAwake() && !g.canRebirth());
+  let k = 0; while (g.numbersAwake() && k < 60000) { g.generate(); k++; }
   assert.equal(new Set(g.s.numbers).size, 7); assert.equal(g.s.inv.filter((x) => parseId(x.id).tier === MAX_TIER).length, 7, 'jamais deux fois le même avant de les avoir tous');
-  assert.ok(k > 15 && k < 300, `environ 70 générations (${k})`);
+  assert.ok(k > 1500 && k < 20000, `environ 7 000 générations (${k})`); assert.ok(g.s.runBest < MAX_TIER, 'un Nombre ne permet pas de renaître');
   assert.ok(g.s.inv.filter((x) => parseId(x.id).tier === MAX_TIER).every((x) => x.f), 'favoris tout de suite');
   assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).numbers, g.s.numbers);
   // ancienne sauvegarde : les Nombres étaient au niveau de ONE

@@ -2,7 +2,7 @@
 import { RARITIES, RARITY_BY_ID, bigNum } from '../play/src/data/rarities.js';
 import { ANOMALIES } from '../play/src/data/extras.js';
 import { PICKAXES, multLabel } from '../play/src/data/meta.js';
-import { Game, defaultSave, LEGENDS, NUMBERS, legendId } from '../play/src/core/game.js';
+import { Game, defaultSave, LEGENDS, legendId } from '../play/src/core/game.js';
 import { genesOf, pixelId, randomSeed } from '../play/src/core/procgen.js';
 import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from '../play/src/render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from '../play/src/render/fx.js';
@@ -16,7 +16,7 @@ const fmt = (n) => bigNum(n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const it = (id, extra = {}) => ({ id, effect: 'none', anomaly: '', ...extra });
 const rnd = (tier) => pixelId(tier, randomSeed());
-const exampleOf = (tier) => (tier === 20 ? legendId(NUMBERS[0]) : tier >= 8 ? legendId(LEGENDS.find((l) => l.tier === tier)) : pixelId(tier, 1234567 + tier * 99991));
+const exampleOf = (tier) => (tier >= 8 ? legendId(LEGENDS.find((l) => l.tier === tier)) : pixelId(tier, 1234567 + tier * 99991));
 const pill = (rid) => `<span data-r="${rid}"><span class="rar">${RARITY_BY_ID[rid].name}</span></span>`;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -197,8 +197,8 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
   const box = $('#rarities');
   const texts = ['La base de ta collection.', 'Déjà un petit frisson.', 'Halo bleu et étoiles.', 'Éclairs et écran qui tremble.', 'Pluie de pièces d\'or.', 'Rayons arc-en-ciel.', 'Lumière blanche et plumes.', 'Saut hyperspatial.',
     '233 légendes des nuages.', '144 légendes des étoiles.', '89 légendes nées des galaxies.', '55 légendes hors du temps.', '34 légendes des origines.', '21 légendes sans fin.', '13 pixels, dont LE pixel ONE.',
-    '8 paradoxes : la réalité se retourne.', '5 mondes qui se dédoublent.', '3 pixels où tout s\'effondre.', '2 pixels : la fin de tout, Ω.', 'Un seul pixel. 1 sur 1 milliard de milliards.'];
-  [...RARITIES].map((r, i) => [r, i]).reverse().forEach(([r, i], k) => {
+    '8 paradoxes : la réalité se retourne.', '5 mondes qui se dédoublent.', '3 pixels où tout s\'effondre.', '2 pixels : la fin de tout, Ω.', 'Un seul pixel. 1 sur 1 milliard.'];
+  RARITIES.slice(0, 20).map((r, i) => [r, i]).reverse().forEach(([r, i], k) => {
     const id = exampleOf(i), g = genesOf(id), size = i >= 15 ? 170 : i >= 12 ? 150 : i >= 8 ? 120 : i >= 4 ? 100 : 84;
     const c = h(`<article class="rcard reveal tilt ${i >= 4 ? 'anim' : ''} ${i >= 15 ? 'xl abs' : i >= 12 ? 'xl' : i >= 8 ? 'lg' : ''}" data-r="${r.id}" style="transition-delay:${k * 40}ms">
       <div class="px"></div><div class="rtitle"><span class="rtxt">${r.name.toUpperCase()}</span></div><div class="odds">${i === 0 ? '1 sur 2' : `1 sur ${fmt(r.odds)}`}</div>

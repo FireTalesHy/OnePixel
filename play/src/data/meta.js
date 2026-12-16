@@ -109,8 +109,8 @@ export const BADGES = [
   { id: 'rebirth10', icon: '♻️', name: 'Le cycle', desc: '10 renaissances', test: (s) => s.rebirths >= 10 },
   { id: 'rebirth25', icon: '🌌', name: 'Éternel retour', desc: '25 renaissances', test: (s) => s.rebirths >= 25 },
   { id: 'rebirth100', icon: '∞', name: 'Cent vies', desc: '100 renaissances', test: (s) => s.rebirths >= 100 },
-  { id: 'number1', icon: '🔢', name: 'Compter autrement', desc: 'Trouver un Nombre', test: (s) => s.numbers.length >= 1 },
-  { id: 'number7', icon: '🐉', name: 'Les sept Nombres', desc: 'Trouver les 7 Nombres', test: (s) => s.numbers.length >= 7 },
+  { id: 'number1', secret: true, icon: '🔢', name: 'Compter autrement', desc: 'Trouver un Nombre', test: (s) => s.numbers.length >= 1 },
+  { id: 'number7', secret: true, icon: '🐉', name: 'Les sept Nombres', desc: 'Trouver les 7 Nombres', test: (s) => s.numbers.length >= 7 },
   { id: 'legend1', icon: '📜', name: 'Première légende', desc: 'Trouver une légende (Céleste ou mieux)', test: (s) => s.counts.legends >= 1 },
   { id: 'legend10', icon: '🏛️', name: 'Panthéon', desc: 'Trouver 10 légendes', test: (s) => s.counts.legends >= 10 },
   { id: 'legend50', icon: '👑', name: 'Les 50', desc: 'Trouver 50 légendes', test: (s) => s.counts.legends >= 50 },
@@ -149,6 +149,6 @@ export const HUNT_REWARD = { credits: 400 };
 export const FUSION_CHALLENGE_REWARD = { credits: 800 };
 /** Fusion : 4 pixels donnent toujours 1 pixel. Les 4 de la même rareté : rareté supérieure. Sinon : la meilleure rareté des 4. */
 export const FUSE_COUNT = 4;
-/** Pixels à réunir pour monter d'une rareté : 4, mais 3 Néant Absolu, 2 OMÉGA ou 2 AU-DELÀ suffisent. */
-export const fuseNeed = (tier) => (tier === 17 ? 3 : tier === 18 || tier === 19 ? 2 : FUSE_COUNT);
+/** Pixels à réunir pour monter d'une rareté : 4, mais 3 Néant Absolu ou 2 OMÉGA suffisent. */
+export const fuseNeed = (tier) => (tier === 17 ? 3 : tier === 18 ? 2 : FUSE_COUNT);
 export const COMMUNITY_GOAL = 1000000; // générations par semaine, tous joueurs confondus

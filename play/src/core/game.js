@@ -2,7 +2,7 @@ import { RARITIES, RARITY_BY_ID, MAX_TIER, REBIRTH_TIER } from '../data/rarities
 import { EFFECTS, ANOMALIES, ANOMALY_CHANCE, DAILY_CHANCE } from '../data/extras.js';
 import { UPGRADE_BY_ID, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, HUNT_REWARD, FUSION_CHALLENGE_REWARD, FUSE_COUNT, fuseNeed, PICKAXES, STRIKES, EVENTS, EVENT_CHANCE, REBIRTH, REBIRTH_PERKS } from '../data/meta.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed, hashStr, legendId } from './procgen.js';
-import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier, NUMBERS, NUMBER_RATE } from '../data/legends.js';
+import { LEGENDS, LEGEND_MIN_TIER, legendsOfTier, NUMBERS, NUMBER_RATE, NUMBER_FROM } from '../data/legends.js';
 
 /** Niveau d'explorateur : XP demandée pour passer au niveau suivant, et récompense. */
 export const xpNeed = (level) => Math.round(25 * Math.pow(1.22, level - 1));
@@ -66,7 +66,7 @@ export function validateSave(raw) {
   s.stats = { ...d.stats, ...(raw.stats || {}) };
   // raretés déjà fusionnées « 4 identiques » : ce sont elles que la Fusion express peut traiter
   if (!Array.isArray(raw.stats?.fusedTiers)) s.stats.fusedTiers = (Number(s.stats.fusions) > 0 ? [0, 1, 2] : []);
-  s.stats.fusedTiers = [...new Set(s.stats.fusedTiers.filter((t) => Number.isInteger(t) && t >= 0 && t < MAX_TIER))].sort((a, b) => a - b);
+  s.stats.fusedTiers = [...new Set(s.stats.fusedTiers.filter((t) => Number.isInteger(t) && t >= 0 && t < REBIRTH_TIER))].sort((a, b) => a - b);
   for (const k of Object.keys(d.stats)) if (k !== 'bestId' && !Number.isFinite(s.stats[k])) s.stats[k] = d.stats[k];
   s.settings = { ...d.settings, ...(raw.settings || {}) };
   s.settings.animOff = Array.isArray(s.settings.animOff) ? [...new Set(s.settings.animOff.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
@@ -74,7 +74,7 @@ export function validateSave(raw) {
   s.settings.animOn = Array.isArray(s.settings.animOn) ? [...new Set(s.settings.animOn.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
   if (typeof s.settings.calm !== 'boolean') delete s.settings.calm; // pas encore choisi : on suit le réglage du système
   if (!Array.isArray(s.settings.express)) s.settings.express = [0, 1, 2]; // raretés cochées dans la Fusion express
-  s.settings.express = [...new Set(s.settings.express.filter((t) => Number.isInteger(t) && t >= 0 && t < MAX_TIER))];
+  s.settings.express = [...new Set(s.settings.express.filter((t) => Number.isInteger(t) && t >= 0 && t < REBIRTH_TIER))];
   s.community = { ...d.community, ...(raw.community || {}) };
   s.auto = !!raw.auto;
   s.badges = (raw.badges || []).filter((b) => BADGES.some((x) => x.id === b));
@@ -84,7 +84,7 @@ export function validateSave(raw) {
   s.inv = (Array.isArray(raw.inv) ? raw.inv : []).filter((x) => x && parseId(x.id)).map((x) => ({ u: Math.floor(num(x.u)), id: x.id, e: x.e || 'none', a: x.a || '', f: !!x.f, ...(x.k ? { k: 1 } : {}) })); // k : souvenir d'une vie passée
   s.found = Array.from({ length: RARITIES.length }, (_, i) => Math.floor(num(raw.found?.[i])));
   for (const a of ANOMALIES) if (raw.anomalies?.[a.id]) s.anomalies[a.id] = { total: Math.floor(num(raw.anomalies[a.id].total)), last: parseId(raw.anomalies[a.id].last) ? raw.anomalies[a.id].last : '' };
-  s.runBest = Number.isInteger(raw.runBest) ? Math.max(-1, Math.min(MAX_TIER, raw.runBest)) : s.stats.best; // avant les renaissances : toute la partie compte
+  s.runBest = Number.isInteger(raw.runBest) ? Math.max(-1, Math.min(REBIRTH_TIER, raw.runBest)) : s.stats.best; // avant les renaissances : toute la partie compte
   s.legends = (Array.isArray(raw.legends) ? raw.legends : []).filter((id) => LEGEND_IDS.has(id));
   s.numbers = [...new Set((Array.isArray(raw.numbers) ? raw.numbers : []).filter((id) => NUMBER_IDS.has(id)))];
   s.found[MAX_TIER] = Math.max(s.found[MAX_TIER], s.numbers.length);
@@ -173,8 +173,8 @@ export class Game {
   creditMult() { return this.rebirthCredits() * (1 + 0.15 * this.lvl('fortune')); }
   /** Un Nombre au hasard, de préférence un qu'on n'a pas encore. */
   anyNumber(k = this.rng()) { const l = NUMBERS.filter((n) => !this.s.numbers.includes(legendId(n))), p = l.length ? l : NUMBERS; return p[Math.floor(k * p.length) % p.length]; }
-  /** Après AU-DELÀ : les Nombres manquants se montrent (1 génération sur 10). */
-  numbersAwake() { return this.s.runBest >= REBIRTH_TIER && this.s.numbers.length < NUMBERS.length; }
+  /** Secret : après le premier Néant Absolu, même dans une vie passée, les Nombres manquants peuvent apparaître. */
+  numbersAwake() { return this.s.found.slice(NUMBER_FROM, MAX_TIER).some((n) => n > 0) && this.s.numbers.length < NUMBERS.length; }
   oddsOf(rarityId) { const r = RARITY_BY_ID[rarityId]; return r.tier === 0 ? 2 : r.odds / this.luck(); }
   pickWeighted(list) {
     const total = list.reduce((a, x) => a + x.weight, 0);
@@ -190,7 +190,7 @@ export class Game {
     if (this.rng() < DAILY_CHANCE) id = this.s.daily.dailyId; // la pioche ne change pas la chance du pixel du jour
     else {
       let tier = 0;
-      for (let i = RARITIES.length - 1; i >= 1; i--) if (this.rng() < L / RARITIES[i].odds) { tier = i; break; }
+      for (let i = REBIRTH_TIER; i >= 1; i--) if (this.rng() < L / RARITIES[i].odds) { tier = i; break; }
       if (this.forceTier != null) { tier = this.forceTier; this.forceTier = null; } // pour les démos et les vidéos
       if (tier >= LEGEND_MIN_TIER) { const l = legendsOfTier(tier); id = legendId(tier === MAX_TIER ? this.anyNumber() : l[Math.floor(this.rng() * l.length)]); }
       else id = pixelId(tier, randomSeed(this.rng));
@@ -220,8 +220,8 @@ export class Game {
     if (!fusion) { s.credits += value; r.value = value; } else r.value = 0;
     const isDaily = r.id === s.daily.dailyId;
     if (isDaily && !s.dailyFound.includes(s.daily.day)) { s.dailyFound.push(s.daily.day); r.daily = true; }
-    if (tier > s.runBest) s.runBest = tier;
-    if (tier > s.stats.best) { s.stats.best = tier; s.stats.bestId = r.id; }
+    if (tier > s.runBest && !px.num) s.runBest = tier; // un Nombre ne compte pas comme une rareté : seul AU-DELÀ permet de renaître
+    if (tier > s.stats.best && !px.num) { s.stats.best = tier; s.stats.bestId = r.id; }
     const h = s.daily.hunt;
     if (!fusion && h && !h.done && px.group === h.group) {
       h.n++;
@@ -303,11 +303,12 @@ export class Game {
   /** Combien de pixels pour fusionner cette sélection : 4, ou moins si tous sont d'une même très haute rareté. */
   static need(tiers) { return tiers.length && tiers.every((t) => t === tiers[0]) ? fuseNeed(tiers[0]) : FUSE_COUNT; }
   /** Rareté du résultat : la même partout → la suivante ; sinon la meilleure. */
-  static fuseTier(tiers) { return tiers.every((t) => t === tiers[0]) ? Math.min(MAX_TIER, tiers[0] + 1) : Math.max(...tiers); }
+  static fuseTier(tiers) { return tiers.every((t) => t === tiers[0]) ? Math.min(Math.max(REBIRTH_TIER, tiers[0]), tiers[0] + 1) : Math.max(...tiers); }
   /** 4 pixels (hors favoris) : toujours un résultat. */
   canFuse(uids) {
     if (uids.length < 2 || new Set(uids).size !== uids.length) return false;
     const its = uids.map((u) => this.item(u)); if (!its.every(Boolean) || uids.length !== Game.need(its.map((x) => tierOf(x.id)))) return false;
+    if (its.every((x) => tierOf(x.id) >= REBIRTH_TIER)) return false; // rien au-dessus d'AU-DELÀ
     return uids.every((u) => { const x = this.item(u); return x && !x.f && !x.k; });
   }
   fuse(uids) {
@@ -321,7 +322,7 @@ export class Game {
     const tier = Game.fuseTier(pxs.map((p) => p.tier)), upgrade = tier > Math.max(...pxs.map((p) => p.tier));
     const set = new Set(uids);
     this.s.inv = this.s.inv.filter((x) => !set.has(x.u));
-    const kin = tier === MAX_TIER ? [this.anyNumber((seed % 9973) / 9973)] : legendsOfTier(tier);
+    const kin = legendsOfTier(tier);
     const id = tier >= LEGEND_MIN_TIER ? legendId(kin[seed % kin.length]) : pixelId(tier, seed, hue);
     const r = this.add({ id, effect, anomaly }, { fusion: true });
     r.upgrade = upgrade;
@@ -341,7 +342,7 @@ export class Game {
    * des plus anciens aux plus récents. En cascade, les pixels créés sont refusionnés s'ils restent dans ces raretés.
    */
   /** Une rareté entre dans la Fusion express dès qu'on l'a trouvée une fois (la plus haute n'a rien au-dessus d'elle). */
-  expressUnlocked(t) { return t < MAX_TIER && (this.s.found[t] > 0 || this.s.stats.fusedTiers.includes(t)); }
+  expressUnlocked(t) { return t < REBIRTH_TIER && (this.s.found[t] > 0 || this.s.stats.fusedTiers.includes(t)); }
   /** Pixels que la Fusion express peut prendre, par rareté (ni favoris, ni anomalies). */
   expressStock() {
     const n = Array(RARITIES.length).fill(0);
@@ -352,7 +353,7 @@ export class Game {
   expressCount(tiers) {
     const n = this.expressStock(), on = new Set(tiers);
     let total = 0;
-    for (let t = 0; t < MAX_TIER; t++) if (on.has(t)) { const k = Math.floor(n[t] / fuseNeed(t)); total += k; n[t + 1] += k; }
+    for (let t = 0; t < REBIRTH_TIER; t++) if (on.has(t)) { const k = Math.floor(n[t] / fuseNeed(t)); total += k; n[t + 1] += k; }
     return total;
   }
   fuseAll(tiers = [0, 1, 2], { cascade = true } = {}) {
@@ -383,11 +384,11 @@ export class Game {
   suggestions() {
     const by = new Map();
     for (const x of this.s.inv) { if (x.f || x.k) continue; const t = tierOf(x.id); if (!by.has(t)) by.set(t, []); by.get(t).push(x); }
-    return [...by.entries()].filter(([t, l]) => t < MAX_TIER && l.length >= fuseNeed(t)).sort((a, b) => b[0] - a[0])
+    return [...by.entries()].filter(([t, l]) => t < REBIRTH_TIER && l.length >= fuseNeed(t)).sort((a, b) => b[0] - a[0])
       .map(([t, l]) => ({ tier: t, to: Game.fuseTier([t, t, t, t]), count: Math.floor(l.length / fuseNeed(t)), uids: l.sort((a, b) => a.u - b.u).slice(0, fuseNeed(t)).map((x) => x.u) }));
   }
   /** Y a-t-il au moins une fusion possible ? (version rapide de suggestions, pour la pastille de l'onglet) */
-  hasSuggestion() { return this.byTier().some((n, t) => t < MAX_TIER && n >= fuseNeed(t)); }
+  hasSuggestion() { return this.byTier().some((n, t) => t < REBIRTH_TIER && n >= fuseNeed(t)); }
   /** Nombre de pixels disponibles (hors favoris) par rareté. */
   byTier() {
     const n = Array(RARITIES.length).fill(0);

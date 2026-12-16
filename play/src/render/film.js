@@ -30,7 +30,7 @@ export function play(box, name, { boom, rate = 1, wait = 6000, onTick, onBoom })
   }, alone);
   const tick = setInterval(() => {
     const t = t0 ? ((performance.now() - t0) / 1000) * rate + jump : ok ? v.currentTime : 0;
-    if (t >= boom - 0.04) { if (!done) { done = true; clearInterval(tick); clearTimeout(late); onBoom(); } } else onTick?.(t);
+    if (t >= boom - 0.04 || (ok && !t0 && v.ended)) { if (!done) { done = true; clearInterval(tick); clearTimeout(late); onBoom(); } } else onTick?.(t);
   }, 45);
   return {
     skip() { if (done) return; if (t0) jump = boom; else try { v.currentTime = boom; } catch { /* rien */ } if (!ok && !t0) { alone(); jump = boom; } },

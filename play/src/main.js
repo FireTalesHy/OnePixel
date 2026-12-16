@@ -60,7 +60,7 @@ function rbx(text, rid, cls = '') {
   return `<div class="rbx ${cls}" data-r="${rid}">${L.map((c, i) => `<span class="rl" style="--i:${i};color:${gradAt(rid, n > 1 ? i / (n - 1) : 0.5)}" data-c="${c === ' ' ? '\u00a0' : esc(c)}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</div>`;
 }
 const titleSize = (tier) => Math.round(Math.min(78, 30 + tier * 3.2));
-const oddsOfPx = (px) => RARITY_BY_ID[px.rarity].odds;
+const oddsOfPx = (px) => (px.num ? NUMBER_RATE : RARITY_BY_ID[px.rarity].odds);
 const nameOf = (id, anomaly) => (anomaly === 'unreadable' ? scramble(genesOf(id).name) : genesOf(id).name);
 
 // ---------- interface commune ----------
@@ -360,7 +360,7 @@ function viewGen() {
   </div>`);
   // chances : les plus rares en premier et en plus grand
   const odds = el.querySelector('#odds'), L = game.luck();
-  [...RARITIES].reverse().forEach((r) => {
+  RARITIES.slice(0, MAX_TIER).reverse().forEach((r) => {
     const i = RARITIES.indexOf(r), o = game.oddsOf(r.id), p = Math.min(1, i === 0 ? 0.5 : 1 / o);
     odds.append(h(`<div data-r="${r.id}" style="--sz:${(12 + i * 0.55).toFixed(1)}px"><b class="rtxt">${r.name}</b><span class="obar"><i style="width:${Math.max(1.5, (Math.log10(1 + p * 1e13) / 13) * 100)}%"></i></span><span>${i === 0 ? '1 / 2' : o <= 1 ? 'garanti' : oddsLabel(Math.max(1, Math.round(o)))}</span></div>`));
   });
@@ -392,7 +392,7 @@ const warmFilms = () => {
   if (calm() && !S.settings.animOn?.length) return;
   const top = Math.min(MAX_TIER, Math.max(S.runBest, 3) + 2), L = [];
   for (let t = Math.min(REBIRTH_TIER, top); t >= 3; t--) L.push(String(t), ...(t === 18 ? ['18b'] : []));
-  if (top >= 18) L.push(...NUMBERS.map((n) => n.key));
+  if (game.numbersAwake()) L.push(...NUMBERS.filter((n) => !S.numbers.includes(legendId(n))).map((n) => n.key));
   if (top >= REBIRTH_TIER && perf.lite) L.push('rebirth');
   preloadFilms(L);
 };
@@ -449,7 +449,7 @@ function showResults(res, fresh = true) {
     <div class="nm-small">${px.legend ? `<span class="legend-tag">📜 Légende ${LEGENDS.indexOf(px.legend) + 1} / ${LEGENDS.length}</span> ` : ''}${esc(nameOf(top.id, top.anomaly))}</div>
     <div class="tags"><span class="odds-chip">${top.tier ? `1 chance sur ${fmt(oddsOfPx(px))}` : '1 chance sur 2'}</span>${top.effect !== 'none' ? `<span class="tag">${EFFECT_BY_ID[top.effect].name}</span>` : ''}${top.anomaly ? `<span class="tag anom">⚠ ${ANOMALY_BY_ID[top.anomaly].name}</span>` : ''}${top.daily ? '<span class="tag gold">📅 Pixel du jour</span>' : ''}</div>`;
   if (fresh && top.isNew) {
-    const sig = h(`<div class="newsig"><div style="--fs:${Math.round(BIG() * 0.17)}px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${top.newNumber ? `Nombre découvert · ${S.numbers.length} / ${NUMBERS.length}` : top.newLegend ? `Légende découverte · ${S.legends.length} / ${LEGENDS.length}` : `Premier pixel ${R.name}`}</span></div>`);
+    const sig = h(`<div class="newsig"><div style="--fs:${Math.round(BIG() * 0.17)}px">${rbx('NOUVEAU !', 'legendary', 'hot')}</div><span class="newsig-sub">${top.newNumber ? `Secret découvert ! Regarde ta Collection` : top.newLegend ? `Légende découverte · ${S.legends.length} / ${LEGENDS.length}` : `Premier pixel ${R.name}`}</span></div>`);
     big.append(sig);
   }
   for (const r of res) {
@@ -464,7 +464,7 @@ function showResults(res, fresh = true) {
 const FILLER_W = [40, 26, 15, 9, 5, 3, 1.2, 0.8, 0.5, 0.35, 0.25, 0.15, 0.1, 0.06, 0.04, 0.03, 0.02, 0.015, 0.01, 0.008];
 function fillerId() {
   let r = Math.random() * FILLER_W.reduce((a, b) => a + b, 0), t = 0;
-  while ((r -= FILLER_W[t]) > 0 && t < MAX_TIER) t++;
+  while ((r -= FILLER_W[t]) > 0 && t < REBIRTH_TIER) t++;
   return pixelId(t, randomSeed());
 }
 function shuffle(res, done) {
@@ -627,7 +627,7 @@ const fuseShow = () => !light() && S.settings.fuseAnim !== false; // pixels qui 
 function fillAnimFilter(box) {
   if (!box) return;
   box.replaceChildren();
-  [...RARITIES].map((r, i) => [r, i]).filter(([, i]) => i >= 3).reverse().forEach(([r, i]) => {
+  [...RARITIES].map((r, i) => [r, i]).filter(([, i]) => i >= 3 && (i < MAX_TIER || S.numbers.length)).reverse().forEach(([r, i]) => {
     const quiet = calm(), seen = S.found[i] > 0 || quiet, on = quiet ? animOn(i) : !animOff(i);
     const b = h(`<button type="button" class="anim-chip ${seen ? (on ? 'on' : 'off') : 'locked'}" data-r="${r.id}" ${seen ? '' : 'disabled'} aria-pressed="${seen && on}" title="${seen ? (on ? 'Animation active : touche pour la couper' : 'Animation coupée : touche pour la voir') : 'Pas encore vue'}">
       <span class="rtxt">${seen ? r.name : '???'}</span><i>${seen ? (on ? '✓' : '✕') : '🔒'}</i></button>`);
@@ -716,7 +716,7 @@ function revealFilm(r, hold, speed) {
       shownAt = performance.now();
       if (P.bas) box.classList.add('bas');
       if (num) box.classList.add('num');
-      const fresh = r.newNumber ? `NOUVEAU NOMBRE · ${S.numbers.length} / ${NUMBERS.length}` : r.newLegend ? `NOUVELLE LÉGENDE · ${S.legends.length} / ${LEGENDS.length}` : 'NOUVEAU !';
+      const fresh = r.newNumber ? `SECRET DÉCOUVERT` : r.newLegend ? `NOUVELLE LÉGENDE · ${S.legends.length} / ${LEGENDS.length}` : 'NOUVEAU !';
       box.innerHTML = `<div class="f-rar rtxt" data-r="${isAnom ? 'mythic' : r.rarity}">${num ? `NOMBRE ${num.num}` : isAnom ? 'ANOMALIE' : R.name.toUpperCase()}</div>${r.isNew ? `<div class="f-new">${fresh}</div>` : ''}<div class="f-px"></div>
       <div class="f-name"><b>${esc(nameOf(r.id, r.anomaly))}</b>${num ? `<span>${esc(num.desc)}</span>` : ''}<span>${r.anomaly ? `⚠ ${ANOMALY_BY_ID[r.anomaly].name} · ` : ''}${r.effect && r.effect !== 'none' ? `${EFFECT_BY_ID[r.effect].name} · ` : ''}${r.replay ? 'Dans ta collection' : r.fused ? 'Né d\'une fusion' : `1 chance sur ${fmt(oddsOfPx(px))}`}</span><span class="f-hint"></span></div>`;
       box.querySelector('.f-px').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 220, { bare: true }));
@@ -841,23 +841,23 @@ function viewCol() {
   const el = h(`<section>
     <div class="row"><div class="grow"><h2>Collection</h2><p class="muted">${S.inv.length} / ${cap} places · ${fmt(S.stats.gens)} pixels générés depuis le début</p><div class="bar" style="max-width:420px;margin-top:6px"><i style="width:${(S.inv.length / cap) * 100}%"></i></div></div>
       <div class="row"><button class="btn primary" id="xp0">⚡ Fusion express</button><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
-    <section class="panel numbers"><div class="row"><b class="grow">🔢 Les Nombres</b><span class="muted small">${S.numbers.length} / ${NUMBERS.length}</span></div><p class="muted small">La rareté au-dessus d'AU-DELÀ. ${game.numbersAwake() ? `<b>Les Nombres sont réveillés : 1 génération sur ${NUMBER_RATE} t'en donne un nouveau !</b>` : `Dès que tu obtiens AU-DELÀ, 1 génération sur ${NUMBER_RATE} t'en donne un que tu n'as pas encore.`} Touche un Nombre trouvé pour revoir son animation.</p><div class="num-grid" id="nums"></div></section>
+    ${S.numbers.length ? `<section class="panel numbers"><div class="row"><b class="grow">🔢 Collection secrète</b><span class="muted small">${S.numbers.length} trouvé${S.numbers.length > 1 ? 's' : ''}</span></div><p class="muted small">Des pixels que personne n'annonce. ${S.numbers.length < NUMBERS.length ? 'Il en reste peut-être d\'autres…' : '<b>Tu les as tous.</b>'} Touche un Nombre pour revoir son animation.</p><div class="num-grid" id="nums"></div></section>` : ''}
     <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les ${LEGENDS.length} légendes</b> <span class="muted small">· ${S.legends.length} / ${LEGENDS.length} découvertes · une pyramide : 1 AU-DELÀ, 2 OMÉGA, 3 Néant Absolu, 5 Multivers… jusqu'aux 233 Célestes</span></summary><div class="pgrid" id="pgrid"></div></details>
     <div class="filters" id="rf"></div>
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
     <div class="grid" id="grid"></div>
   </section>`);
   const ng = el.querySelector('#nums');
-  for (const n of NUMBERS) {
-    const id = legendId(n), ok = S.numbers.includes(id);
-    const c = h(`<button type="button" class="num-card ${ok ? 'got' : ''}" data-k="${n.key}" ${ok ? '' : 'disabled'}><span class="nc-px"></span><b>${ok ? esc(n.name) : '???'}</b><small>${ok ? `${esc(n.desc)}` : 'À trouver'}</small>${ok ? '<i>▶ Revoir</i>' : ''}</button>`);
-    c.querySelector('.nc-px').append(pixelCanvas(it(id), 92, { animate: ok, bare: true, lazy: true }));
-    if (ok) c.onclick = () => { if (busy || !$('#reveal').hidden) return; reveal({ id, tier: n.tier, rarity: RARITIES[n.tier].id, effect: 'none', anomaly: '', isNew: false, replay: true }); };
+  if (ng) for (const n of NUMBERS.filter((x) => S.numbers.includes(legendId(x)))) {
+    const id = legendId(n);
+    const c = h(`<button type="button" class="num-card got" data-k="${n.key}" ><span class="nc-px"></span><b>${esc(n.name)}</b><small>${esc(n.desc)}</small><i>▶ Revoir</i></button>`);
+    c.querySelector('.nc-px').append(pixelCanvas(it(id), 92, { animate: true, bare: true, lazy: true }));
+    c.onclick = () => { if (busy || !$('#reveal').hidden) return; reveal({ id, tier: n.tier, rarity: RARITIES[n.tier].id, effect: 'none', anomaly: '', isNew: false, replay: true }); };
     ng.append(c);
   }
   const rf = el.querySelector('#rf'), all = Array(RARITIES.length).fill(0);
   for (const x of S.inv) all[tierOf(x.id)]++;
-  for (const r of [{ id: 'all', name: 'Toutes' }, ...[...RARITIES].reverse()]) {
+  for (const r of [{ id: 'all', name: 'Toutes' }, ...[...RARITIES].filter((_, i) => i < MAX_TIER || S.numbers.length).reverse()]) {
     const k = r.id === 'all' ? S.inv.length : all[RARITIES.indexOf(r)];
     const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${RARITY_BY_ID[r.id] ? `data-r="${r.id}"` : ''}>${RARITY_BY_ID[r.id] ? `<span class="rtxt">${r.name}</span>` : r.name} <small>${k}</small></button>`);
     b.onclick = () => { colState.rarity = r.id; colState.n = 0; render(); };
@@ -949,7 +949,7 @@ const expressTiers = new Set(S.settings.express);
 const keepExpress = () => { S.settings.express = [...expressTiers].sort((a, b) => a - b); save(); };
 /** Raretés cochées ET débloquées (déjà fusionnées une fois à la main). */
 /** Raretés affichées dans la Fusion express : les 8 premières, puis chaque rareté supérieure dès qu'on l'a trouvée. */
-const expressShown = () => RARITIES.map((_, t) => t).filter((t) => t < MAX_TIER && (t <= 7 || game.expressUnlocked(t)));
+const expressShown = () => RARITIES.map((_, t) => t).filter((t) => t < REBIRTH_TIER && (t <= 7 || game.expressUnlocked(t)));
 const expressList = () => [...expressTiers].filter((t) => game.expressUnlocked(t));
 /** Fusion express : résumé animé, et grande révélation si le meilleur pixel est rare. */
 function express(tiers) {
@@ -973,7 +973,7 @@ function viewFuse() {
   const el = h(`<section class="lab">
     <div class="panel">
       <h2>Fusion</h2>
-      <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset (3 Néant Absolu, 2 OMÉGA ou 2 AU-DELÀ suffisent) : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
+      <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset (3 Néant Absolu ou 2 OMÉGA suffisent) : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
       <div class="express panel">
         <div class="grow"><b>⚡ Fusion express</b><p class="small muted">Fusionne d'un coup, par groupes de ${FUSE_COUNT}, tous les pixels des raretés cochées (hors favoris et anomalies), en cascade.</p>
           <div class="express-tiers">${expressShown().map((t) => game.expressUnlocked(t)
@@ -1010,7 +1010,7 @@ function viewFuse() {
   const slots = el.querySelector('#slots'), inv = el.querySelector('#inv'), out = el.querySelector('#out');
   const drawSlots = () => {
     slots.innerHTML = '';
-    const tierOfSel = fuseSel.map((u) => tierOf(game.item(u).id)), need = Game.need(tierOfSel), full = fuseSel.length === need && Math.max(...tierOfSel) < MAX_TIER;
+    const tierOfSel = fuseSel.map((u) => tierOf(game.item(u).id)), need = Game.need(tierOfSel), full = fuseSel.length === need && !tierOfSel.every((t) => t >= REBIRTH_TIER) && Math.max(...tierOfSel) < MAX_TIER;
     for (let i = 0; i < Math.max(need, fuseSel.length); i++) {
       const x = fuseSel[i] && game.item(fuseSel[i]);
       const s2 = h(`<button class="slot ${x ? 'full' : ''}" ${x ? `data-r="${genesOf(x.id).rarity}"` : ''}>${x ? '' : '+'}</button>`);
@@ -1211,7 +1211,7 @@ function askRebirth() {
   const n = S.rebirths + 1, perk = REBIRTH_PERKS.find((p) => p.at === n), fav = S.inv.filter((x) => x.f).length;
   const el = h(`<div class="rb-ask"><h2>🔥 Renaître ?</h2><p>Tu commences ta vie n° <b>${n + 1}</b>. C'est définitif.</p>
     <div class="rb-cols"><div><b>Tu gagnes pour toujours</b><ul><li>Crédits ${times(game.rebirthCredits())} → <b>${times(game.rebirthCredits(n))}</b></li><li>Chance ${times(game.rebirthLuck())} → <b>${times(game.rebirthLuck(n))}</b></li>${perk ? `<li>${perk.icon} ${perk.desc}</li>` : ''}</ul></div>
-    <div><b>Tu gardes</b><ul><li>Niveau, badges et Atelier (sauf les améliorations 🔥)</li><li>Panthéon, Nombres, anomalies et vitrine</li><li>Tes ${fav} favoris, en souvenirs (plus fusionnables)</li></ul></div>
+    <div><b>Tu gardes</b><ul><li>Niveau, badges et Atelier (sauf les améliorations 🔥)</li><li>Panthéon, ${S.numbers.length ? 'Nombres, ' : ''}anomalies et vitrine</li><li>Tes ${fav} favoris, en souvenirs (plus fusionnables)</li></ul></div>
     <div class="lose"><b>Tu perds</b><ul><li>Ta pioche, tes crédits et les améliorations 🔥</li><li>Les ${fmt(S.inv.length - fav)} autres pixels</li></ul></div></div>
     <p class="small muted">Les pioches coûteront un peu plus cher à chaque vie. Mets en favori les pixels que tu veux garder avant de renaître.</p>
     <div class="row" style="justify-content:center"><button class="btn" id="no">Pas encore</button><button class="btn primary" id="yes">🔥 RENAÎTRE</button></div></div>`);
@@ -1271,7 +1271,7 @@ function viewProfile() {
         <div class="stat"><b>${Math.floor(S.stats.playtime / 3600)} h ${String(Math.floor((S.stats.playtime % 3600) / 60)).padStart(2, '0')}</b><span>temps de jeu</span></div>
       </div>
       <h3>Pixels trouvés par rareté</h3>
-      <div class="found">${RARITIES.map((r, i) => [r, i]).reverse().map(([r, i]) => `<div data-r="${r.id}" class="${S.found[i] ? '' : 'none'}"><span class="rar">${r.name}</span><b>${fmt(S.found[i])}</b></div>`).join('')}</div>
+      <div class="found">${RARITIES.map((r, i) => [r, i]).filter(([, i]) => i < MAX_TIER || S.numbers.length).reverse().map(([r, i]) => `<div data-r="${r.id}" class="${S.found[i] ? '' : 'none'}"><span class="rar">${r.name}</span><b>${fmt(S.found[i])}</b></div>`).join('')}</div>
     </div>
     <h3>Vitrine (10 meilleurs pixels)</h3><p class="muted small">Ajoute un pixel depuis sa fiche dans la Collection. Touche une case pour la vider. Ta vitrine est visible dans le classement.</p>
     <div class="showcase" style="margin-top:8px"></div>
@@ -1288,7 +1288,7 @@ function viewProfile() {
     sc.append(s);
   });
   const bd = el.querySelector('.badges');
-  for (const b of BADGES) bd.append(h(`<div class="badge ${S.badges.includes(b.id) ? '' : 'off'}"><span class="ico">${b.icon}</span><div><b>${b.name}</b>${b.desc}</div></div>`));
+  for (const b of BADGES) bd.append(h(`<div class="badge ${S.badges.includes(b.id) ? '' : 'off'}"><span class="ico">${b.secret && !S.badges.includes(b.id) ? '❔' : b.icon}</span><div><b>${b.secret && !S.badges.includes(b.id) ? '???' : b.name}</b>${b.secret && !S.badges.includes(b.id) ? 'Badge secret' : b.desc}</div></div>`));
   return el;
 }
 
