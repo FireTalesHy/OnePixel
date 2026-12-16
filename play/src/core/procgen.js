@@ -1,6 +1,7 @@
 // Génération procédurale : un pixel = une graine (32 bits) + une rareté.
 // De la graine sortent sa silhouette, sa texture, sa palette et son nom. Il y en a une infinité (4 milliards par rareté),
 // et la même graine redonne toujours le même pixel : rien d'autre n'est stocké.
+import { formOf } from './absolute.js';
 import { RARITIES, MAX_TIER } from '../data/rarities.js';
 import { LEGENDS } from '../data/legends.js';
 const LEGEND_BY_KEY = new Map(LEGENDS.map((l) => [`${l.tier}|${l.seed}|${l.hue}`, l]));
@@ -182,22 +183,23 @@ export function genes(tier, seed, hue) {
   const rng = rngOf(Math.imul(seed ^ 0x9e3779b9, 2654435761) ^ (tier * 7919));
   const baseHue = hue != null ? hue : rng() * 360;
   if (hue != null) rng();
-  const G = GRID[tier];
-  const mask = makeMask(rng, G, tier);
+  let G = GRID[tier], mask = makeMask(rng, G, tier);
   const layers = makeLayers(rng, tier);
-  const pal = makePalette(rng, tier, baseHue);
+  let pal = makePalette(rng, tier, baseHue);
   const legend = LEGEND_BY_KEY.get(key) || null;
+  const form = formOf(tier, seed, legend); // raretés absolues : silhouette choisie, même fabrication
+  if (form) { G = form.G; mask = form.mask; if (form.pal) pal = form.pal; }
   const name = legend ? legend.name : makeName(rng, tier, baseHue);
   const animated = layers.some((L) => L.sp) || tier >= 7;
   if (tier >= 8 && !layers.some((L) => L.sp)) layers[0].sp = 0.8;
   const c = (G - 1) / 2;
   // valeurs fixes de la texture, calculées une fois
   const base = new Float32Array(G * G);
-  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) base[y * G + x] = texAt(layers, x, y, 0, c);
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) base[y * G + x] = form?.depth ? form.depth[y * G + x] : texAt(layers, x, y, 0, c);
   const main = pal[Math.floor(pal.length * 0.6)];
   const [, colorName, group] = colorOf(baseHue);
   g = { tier, seed, hue: baseHue, rarity: RARITIES[tier].id, G, mask, layers, pal, name, animated, base, c, colorName, group,
-    color: hsl(main[0], main[1], main[2]), id: pixelId(tier, seed, hue), legend };
+    color: hsl(main[0], main[1], main[2]), id: pixelId(tier, seed, hue), legend, zone: form?.zone, pal2: form?.pal2 || pal };
   cache.set(key, g);
   if (cache.size > 3000) cache.delete(cache.keys().next().value);
   return g;

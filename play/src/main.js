@@ -4,7 +4,7 @@ import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICK
 import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, legendId } from './core/game.js';
 import { LEGEND_MIN_TIER } from './data/legends.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed } from './core/procgen.js';
-import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
+import { cellsOf, pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
 import * as online from './online.js';
@@ -512,6 +512,7 @@ function stageEffects(res) {
     const x = c ? c.left - base.left + c.width / 2 : fx.cx, y = c ? c.top - base.top + c.height / 2 : fx.cy;
     const col = TIER_COLORS[r.tier], pal = TIER_PALETTES[r.tier], pc = r.px.color, big = i === 0 ? 1.6 : 0.8;
     fx.burst({ x, y, n: Math.round((14 + r.tier * 30) * big), colors: [...pal, pc, '#fff'], speed: [1.5, (3.5 + r.tier * 1.5) * big], size: [2, 4 + r.tier * 0.4], shape: r.tier >= 2 ? 'star' : 'sq', glow: r.tier >= 2 });
+    if (i === 0 && r.tier >= 1) { fx.shatter({ x, y, cells: cellsOf(r.id, 60 + Math.min(100, r.tier * 14)), size: (c?.width || 160) * 0.66, power: 2.5 + r.tier * 0.6 }).wave({ x, y, color: col, r1: 130 + r.tier * 26, cell: 10 }); }
     if (r.tier >= 1) fx.ring({ x, y, color: col, r1: (90 + r.tier * 40) * big, width: 3 + r.tier * 2 });
     if (r.tier === 2) fx.flash({ color: col, alpha: 0.18 });
     if (r.tier >= 3) {
@@ -700,7 +701,12 @@ function reveal(r, hold = 0, speed = 1) {
     at += t >= 15 ? 900 : Math.max(150, 420 - steps.length * 22);
   });
   if (isAnom) st.timers.push(later(() => { fx.glitch({ life: 0.6 }); label.textContent = 'ERR0R…'; }, at - 100));
-  st.timers.push(later(() => burstReveal(r, box), at + 120));
+  st.timers.push(later(() => { // le pixel se construit case par case, puis explose
+    const o = orb.getBoundingClientRect(); orb.classList.add('gone'); label.classList.add('gone');
+    fx.assemble({ x: o.left + o.width / 2, y: o.top + o.height / 2, cells: cellsOf(r.id), size: 170, life: 0.6 });
+    if (r.tier >= 8) fx.vortex({ x: o.left + o.width / 2, y: o.top + o.height / 2, colors: TIER_PALETTES[r.tier], r: 260, n: 90, life: 0.8, dir: -1 });
+  }, at + 100));
+  st.timers.push(later(() => burstReveal(r, box), at + 100 + 620 / sp));
   $('#reveal').onclick = () => {
     if (st.phase === 'ladder') { st.timers.forEach(clearTimeout); burstReveal(r, box); }
     else if (st.phase === 'shown' && performance.now() - st.shownAt > Math.max(400, st.hold)) closeReveal();
@@ -723,8 +729,11 @@ function burstReveal(r, box) {
   sfx.boom(tier); setTimeout(() => sfx.reveal(Math.max(tier, 3)), 120);
   fx.flash({ color: '#fff', alpha: 0.85, life: 0.5 });
   for (let k = 0; k < 3 + Math.max(0, tier - 3); k++) fx.ring({ color: k % 2 ? '#fff' : col, r1: 260 + k * 120, width: 14, life: 0.9, delay: k * 0.09 });
-  fx.burst({ n: 120 + tier * 40, colors: [...(isAnom ? [col] : TIER_PALETTES[tier]), '#fff', px.color], speed: [3, 11 + tier], size: [2, 6], shape: 'star', glow: true, life: [0.8, 1.8] });
-  fx.burst({ n: 60, colors: [px.color, col], speed: [1, 4], size: [4, 8], gravity: 0.05, life: [1, 2] });
+  fx.burst({ n: 90 + Math.min(10, tier) * 22, colors: [...(isAnom ? [col] : TIER_PALETTES[tier]), '#fff', px.color], speed: [3, 11 + tier], size: [2, 6], shape: 'star', glow: true, life: [0.8, 1.8] });
+  const cells = cellsOf(r.id);
+  fx.shatter({ cells, size: 260, power: 6 + Math.min(8, tier) }).wave({ color: col, r1: 340 + tier * 30, cell: 16 }).wave({ color: '#fff', r1: 240 + tier * 20, cell: 10, delay: 0.12 });
+  signature(tier, fx, isAnom ? [col, '#fff'] : TIER_PALETTES[tier], col);
+  if (tier >= 8) $('#reveal').classList.add('cine');
   fx.rays({ color: col, n: 12 + tier * 2, len: 900, life: 3.5 + tier * 0.4, spin: 0.35, rainbow: tier === 5 || tier === 7 });
   fx.shake(6 + tier * 2.5);
   if (r.anomaly) { fx.glitch({ life: 1.2 }); fx.glitch({ life: 0.8, delay: 0.7 }); }
@@ -763,6 +772,29 @@ function burstReveal(r, box) {
     fx.shake(30);
   }
 }
+/** L'effet signature de chaque rareté, en plus de l'explosion commune. */
+function signature(tier, fx, pal, col) {
+  const all = TIER_COLORS, spot = () => ({ x: (0.12 + Math.random() * 0.76) * fx.W, y: (0.1 + Math.random() * 0.8) * fx.H });
+  switch (tier) {
+    case 3: fx.vortex({ colors: pal, r: 260, n: 110, life: 2 }); break;
+    case 4: fx.nova({ color: col }).comets({ dur: 2, rate: 4, colors: pal }); break;
+    case 5: for (let k = 0; k < 3; k++) fx.wave({ color: pal[k % pal.length], r1: 520, cell: 18, delay: 0.25 + k * 0.22 }); fx.vortex({ colors: pal, r: 320, life: 2.4 }); break;
+    case 6: fx.beam({ color: col, width: 170, life: 2.2 }); for (const d of [-1, 1]) fx.beam({ x: fx.cx + d * fx.W * 0.28, color: col, width: 60, life: 1.8, delay: 0.25 }); break;
+    case 7: fx.vortex({ colors: all.slice(1, 8), r: 420, n: 200, arms: 7, life: 3.5 }).comets({ dur: 3, rate: 6, colors: pal }); break;
+    case 8: fx.beam({ color: col, width: 150, life: 2.4 }).comets({ dur: 3.5, rate: 7, colors: pal }); break;                        // pluie d'étoiles filantes
+    case 9: fx.stars({ color: col, n: 8, life: 5 }).stars({ color: '#fff', n: 6, life: 5, delay: 0.5 }).comets({ dur: 3, rate: 3, colors: pal }); break; // constellations
+    case 10: fx.vortex({ colors: pal, r: Math.max(fx.W, fx.H) * 0.55, n: 300, arms: 4, size: 8, life: 5, tilt: 0.55 }).nova({ color: col, r: 520 }); break;  // galaxie
+    case 11: fx.clock({ color: pal[2], life: 5, dir: -1 }).wave({ color: pal[2], r1: 620, cell: 20, delay: 0.4 }); break;              // le temps remonte
+    case 12: fx.geyser({ dur: 3.5, rate: 110, colors: pal.slice(1) }).nova({ color: col, r: 600, life: 1.4 }).nova({ color: '#fff0a0', r: 300, delay: 0.2 }); break; // éruption
+    case 13: fx.lemni({ colors: pal.slice(2), life: 6 }).lemni({ colors: ['#fff'], size: 4, life: 6, delay: 0.3 }); break;             // ruban de l'infini
+    case 14: all.slice(0, 15).forEach((c, k) => fx.wave({ color: c, r1: 700, cell: 18, life: 1.1, delay: 0.1 + k * 0.1 })); fx.beam({ color: '#fff', width: 200, life: 3 }).nova({ color: '#fff', r: 700, life: 1.4 }); break; // toutes les raretés d'un coup
+    case 15: fx.clock({ color: pal[1], life: 6 }).clock({ color: pal[3], life: 6, dir: -1, r: Math.min(fx.W, fx.H) * 0.3 }); for (const d of [1, -1]) fx.vortex({ colors: d > 0 ? ['#ff2e63', '#fff'] : ['#00e5a0', '#fff'], r: 460, dir: d, n: 130, life: 5 }); break; // deux sens à la fois
+    case 16: for (let k = 0; k < 8; k++) { const p = spot(); fx.nova({ ...p, color: all[(k * 5) % 15], r: 150, delay: 0.3 + k * 0.35 }).vortex({ ...p, colors: [all[(k * 5) % 15], '#fff'], r: 120, n: 60, arms: 2, size: 5, life: 3, delay: 0.3 + k * 0.35, dir: k % 2 ? 1 : -1 }); } break; // des univers naissent partout
+    case 17: for (let k = 0; k < 4; k++) fx.nova({ color: '#000', r: 700, life: 1.6, delay: 0.3 + k * 0.7 }); fx.vortex({ colors: ['#9a6bff', '#2a0a4a', '#fff'], r: 560, n: 240, arms: 5, dir: -1, life: 6, tilt: 0.4 }); break; // tout est avalé
+    case 18: fx.beam({ color: col, width: 260, life: 4 }).geyser({ dur: 4, rate: 90, colors: pal }).clock({ color: col, life: 6 }); break;
+    case 19: fx.lemni({ colors: all.slice(3, 15), life: 8 }).vortex({ colors: all, r: 620, n: 320, arms: 6, life: 8, tilt: 0.6 }).stars({ n: 10, life: 7 }).clock({ life: 7, dir: -1 }).comets({ dur: 6, rate: 8, colors: all }); break;
+  }
+}
 /** Les cinq raretés absolues : chacune a sa mise en scène. */
 function absoluteFx(tier, fx, box) {
   const ov = $('#reveal'), pal = TIER_PALETTES[tier];
@@ -770,8 +802,8 @@ function absoluteFx(tier, fx, box) {
   const later = (ms, f) => revealState?.timers.push(setTimeout(f, ms));
   // pour toutes : aspiration, explosion blanche, tempête d'anneaux, éclairs partout
   fx.implode({ n: 260, colors: pal, life: 0.9 });
-  later(900, () => { fx.flash({ color: '#fff', alpha: 1, life: 1.4 }); fx.burst({ n: 500, colors: [...pal, '#fff'], speed: [4, 22], size: [2, 8], shape: 'star', glow: true, life: [1, 2.6] }); fx.shake(40); sfx.boom(14); });
-  for (let k = 0; k < 24; k++) later(1000 + k * 160, () => fx.ring({ color: pal[k % pal.length], r1: 900, width: 10, life: 1.2 }));
+  later(900, () => { fx.flash({ color: '#fff', alpha: 1, life: 1.4 }); fx.burst({ n: 320, colors: [...pal, '#fff'], speed: [4, 22], size: [2, 8], shape: 'star', glow: true, life: [1, 2.6] }); fx.shake(40); sfx.boom(14); });
+  for (let k = 0; k < 12; k++) later(1000 + k * 320, () => fx.ring({ color: pal[k % pal.length], r1: 900, width: 10, life: 1.2 }));
   for (let k = 0; k < 18; k++) later(1200 + k * 220, () => fx.bolt({ x1: Math.random() * fx.W, y1: 0, x2: Math.random() * fx.W, y2: fx.H, color: pal[k % pal.length], width: 3 + (k % 3) }));
   later(1000, () => { fx.warp({ dur: 8, rate: 260, colors: pal }); fx.fireworks({ dur: 9, every: 0.14, colors: pal }); fx.rays({ rainbow: tier !== 17, color: pal[2], n: 40, len: 1600, life: 9, spin: tier === 15 ? -0.9 : 0.7 }); });
   // mises en scène propres
@@ -838,7 +870,7 @@ function viewCol() {
   sort.value = colState.sort;
   sort.onchange = () => { colState.sort = sort.value; colState.n = 0; render(); };
   const doRecycle = (t) => { const r = game.recycleUpTo(t); if (!r.count) { toast('Rien à recycler (les favoris et les anomalies sont gardés).'); return; } sfx.buy(); toast(`♻ ${fmt(r.count)} pixels recyclés : +${fmt(r.credits)} ◆`); render(); };
-  el.querySelector('#xp0').onclick = () => (expressList().length ? express(expressList()) : (toast(`🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté : elle se débloque dans la Fusion express.`), go('fuse')));
+  el.querySelector('#xp0').onclick = () => (expressList().length ? express(expressList()) : (toast('Coche les raretés à fusionner.'), go('fuse')));
   el.querySelector('#rc0').onclick = () => doRecycle(0);
   el.querySelector('#rc1').onclick = () => doRecycle(1);
   // Panthéon en pyramide : 1 AU-DELÀ en haut, puis 2, 3, 5, 8… jusqu'aux 233 Célestes. Construit à l'ouverture seulement.
@@ -915,14 +947,15 @@ function openPixel(x) {
 // FUSION : 4 pixels → toujours 1 pixel (4 de la même rareté : rareté au-dessus)
 // =====================================================================
 let fuseSel = [], fuseShown = 0;
-const expressTiers = new Set([0, 1, 2]);
+const expressTiers = new Set(S.settings.express);
+const keepExpress = () => { S.settings.express = [...expressTiers].sort((a, b) => a - b); save(); };
 /** Raretés cochées ET débloquées (déjà fusionnées une fois à la main). */
-/** Raretés affichées dans la Fusion express : les 8 premières, puis chaque rareté supérieure dès qu'on l'a trouvée (AU-DELÀ n'a rien au-dessus). */
-const expressShown = () => RARITIES.map((_, t) => t).filter((t) => t < MAX_TIER && (t <= 7 || S.found[t] > 0 || game.expressUnlocked(t)));
+/** Raretés affichées dans la Fusion express : les 8 premières, puis chaque rareté supérieure dès qu'on l'a trouvée. */
+const expressShown = () => RARITIES.map((_, t) => t).filter((t) => t < MAX_TIER && (t <= 7 || game.expressUnlocked(t)));
 const expressList = () => [...expressTiers].filter((t) => game.expressUnlocked(t));
 /** Fusion express : résumé animé, et grande révélation si le meilleur pixel est rare. */
 function express(tiers) {
-  if (!tiers.length) { toast(game.s.stats.fusedTiers.length ? 'Coche au moins une rareté débloquée.' : `🔒 Fais d'abord une fusion de ${FUSE_COUNT} pixels de la même rareté pour débloquer la Fusion express.`); return; }
+  if (!tiers.length) { toast('Coche au moins une rareté à fusionner.'); return; }
   const r = game.fuseAll(tiers);
   if (!r.count) { sfx.fail(); toast(`Rien à fusionner : il faut au moins ${FUSE_COUNT} pixels d'une même rareté cochée (hors favoris et anomalies).`); return; }
   sfx.fuse(); if (fuseShow()) confetti(0.8);
@@ -938,6 +971,7 @@ function express(tiers) {
 function viewFuse() {
   fuseSel = fuseSel.filter((u) => { const x = game.item(u); return x && !x.f; });
   const sugg = game.suggestions();
+  const stock = game.expressStock();
   const el = h(`<section class="lab">
     <div class="panel">
       <h2>Fusion</h2>
@@ -945,10 +979,11 @@ function viewFuse() {
       <div class="express panel">
         <div class="grow"><b>⚡ Fusion express</b><p class="small muted">Fusionne d'un coup, par groupes de ${FUSE_COUNT}, tous les pixels des raretés cochées (hors favoris et anomalies), en cascade.</p>
           <div class="express-tiers">${expressShown().map((t) => game.expressUnlocked(t)
-            ? `<label class="switch" data-r="${RARITIES[t].id}"><input type="checkbox" value="${t}" ${expressTiers.has(t) ? 'checked' : ''}> <span class="rtxt">${RARITIES[t].name}</span> <small>${game.byTier()[t]}</small></label>`
-            : `<span class="xp-locked" data-r="${RARITIES[t].id}" title="Fais une fusion de ${FUSE_COUNT} ${RARITIES[t].name} pour la débloquer">🔒 <span class="rtxt">${RARITIES[t].name}</span></span>`).join('')}</div>
-          <p class="small muted">🔒 Une rareté se débloque ici dès que tu as fusionné <b>${FUSE_COUNT} pixels de cette rareté</b> à la main, une fois.</p></div>
-        <button class="btn primary big-btn" id="express" ${expressList().length ? '' : 'disabled'}>⚡ TOUT FUSIONNER</button>
+            ? `<label class="switch" data-r="${RARITIES[t].id}"><input type="checkbox" value="${t}" ${expressTiers.has(t) ? 'checked' : ''}> <span class="rtxt">${RARITIES[t].name}</span> <small>${stock[t]}</small></label>`
+            : `<span class="xp-locked" data-r="${RARITIES[t].id}" title="Trouve un premier pixel ${RARITIES[t].name} pour la débloquer">🔒 <span class="rtxt">${RARITIES[t].name}</span></span>`).join('')}</div>
+          <div class="row xp-all"><button class="btn" id="xp-all">Tout cocher</button><button class="btn" id="xp-none">Tout décocher</button></div>
+          <p class="small muted">Une rareté se débloque ici dès que tu en as trouvé un pixel, jusqu'à Néant Absolu et même OMÉGA. Mets en favori ceux que tu veux garder.</p></div>
+        <button class="btn primary big-btn" id="express"></button>
       </div>
       <h3>Fusions proposées</h3>
       <div class="suggs" id="suggs"></div>
@@ -958,7 +993,13 @@ function viewFuse() {
       <div class="grid" id="inv"></div>
     </div>
   </section>`);
-  el.querySelectorAll('.express-tiers input').forEach((c) => { c.onchange = () => { if (c.checked) expressTiers.add(+c.value); else expressTiers.delete(+c.value); }; });
+  const xbtn = el.querySelector('#express');
+  const xcount = () => { const n = game.expressCount(expressList()); xbtn.disabled = !n; xbtn.textContent = n ? `⚡ TOUT FUSIONNER (${fmt(n)})` : '⚡ RIEN À FUSIONNER'; };
+  const xboxes = [...el.querySelectorAll('.express-tiers input')];
+  for (const c of xboxes) c.onchange = () => { if (c.checked) expressTiers.add(+c.value); else expressTiers.delete(+c.value); keepExpress(); xcount(); };
+  const xset = (on) => () => { for (const c of xboxes) { c.checked = on; if (on) expressTiers.add(+c.value); else expressTiers.delete(+c.value); } keepExpress(); xcount(); sfx.click?.(); };
+  el.querySelector('#xp-all').onclick = xset(true); el.querySelector('#xp-none').onclick = xset(false);
+  xcount();
   el.querySelector('#express').onclick = () => express(expressList());
   const sg = el.querySelector('#suggs');
   if (!sugg.length) sg.append(h(`<p class="muted small">Aucune fusion proposée pour l'instant : il te faut ${FUSE_COUNT} pixels de la même rareté (hors favoris).</p>`));
@@ -1010,11 +1051,7 @@ function viewFuse() {
     if (!r.ok) { sfx.fail(); return; }
     fuseSel = [];
     r.result.fused = true;
-    const unlocked = r.result.unlockedExpress;
-    fuseAnim(parents, r.result, () => {
-      render();
-      if (unlocked != null) { expressTiers.add(unlocked); sfx.badge(); toast(`⚡ <b>${RARITIES[unlocked].name}</b> débloqué dans la Fusion express !`, 'gold'); }
-    });
+    fuseAnim(parents, r.result, render);
   };
   drawSlots();
   return el;
@@ -1062,7 +1099,10 @@ function fuseAnim(parents, res, done) {
   onRevealClose = done;
   box.innerHTML = '<canvas class="mix" width="420" height="420"></canvas><div class="pname fz-label">Fusion en cours…</div><div class="muted small hint">Touchez pour passer</div>';
   const cv = box.querySelector('.mix'), ctx = cv.getContext('2d');
-  const t0 = performance.now(), SPIRAL = 1500, ROUL = 1300;
+  const t0 = performance.now(), SPIRAL = 1500, ROUL = 1100, BREAK = 0.62;
+  const cells = parents.map((x) => cellsOf(x.id, 70)), pcol = parents.map((x) => genesOf(x.id).color);
+  let broken = false;
+  const onScreen = (x, y) => { const b = cv.getBoundingClientRect(), z = b.width / 420; return { x: b.left + x * z, y: b.top + y * z, z }; };
   let raf = 0, finished = false, last = 0, cur = pixelId(res.tier, randomSeed()), boomed = false;
   sfx.whoosh();
   const end = () => {
@@ -1079,21 +1119,36 @@ function fuseAnim(parents, res, done) {
     ctx.clearRect(0, 0, 420, 420);
     if (t < SPIRAL) {
       const k = t / SPIRAL;
-      for (let trail = 4; trail >= 0; trail--) {
-        const kk = Math.max(0, k - trail * 0.025), ee = kk * kk;
-        parents.forEach((x, i) => {
-          const a = (i / parents.length) * Math.PI * 2 + ee * 9, rad = 160 * (1 - ee) + 4, sz = 90 * (1 - ee * 0.5);
-          ctx.globalAlpha = trail ? 0.12 : 1;
-          drawPixel(ctx, 210 + Math.cos(a) * rad, 210 + Math.sin(a) * rad, sz, it(x.id), 0, { still: true, bare: true });
+      const at = (i, kk) => { const e = kk * kk, a = (i / parents.length) * Math.PI * 2 + e * 9; return [210 + Math.cos(a) * 160 * (1 - e * 0.6), 210 + Math.sin(a) * 160 * (1 - e * 0.6)]; };
+      if (k < BREAK) {
+        // des liens d'énergie se tendent entre les pixels
+        ctx.lineCap = 'round';
+        parents.forEach((x, i) => parents.forEach((y, j2) => {
+          if (j2 <= i) return;
+          const [x0, y0] = at(i, k), [x1, y1] = at(j2, k), w = Math.sin(now / 60 + i * 3 + j2) * 14 * k;
+          ctx.strokeStyle = pcol[(i + j2) % pcol.length]; ctx.globalAlpha = Math.min(0.8, k * 1.6); ctx.lineWidth = 2 + k * 5;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(210 + w, 210 - w, x1, y1); ctx.stroke();
+        }));
+        for (let trail = 2; trail >= 0; trail--) parents.forEach((x, i) => {
+          const [px, py] = at(i, Math.max(0, k - trail * 0.04)), j2 = trail ? 0 : k * 7;
+          ctx.globalAlpha = trail ? 0.16 : 1;
+          drawPixel(ctx, px + (Math.random() - 0.5) * j2, py + (Math.random() - 0.5) * j2, 96, it(x.id), 0, { still: true, bare: true });
         });
+      } else if (!broken) { // ils se brisent : leurs cases se mélangent au centre
+        broken = true; const c = onScreen(210, 210);
+        parents.forEach((x, i) => { const p = onScreen(...at(i, BREAK)); fx.assemble({ x: c.x, y: c.y, cells: cells[i], size: 30, life: 0.55, from: { x: p.x, y: p.y, size: 63 * p.z } }).ring({ x: p.x, y: p.y, color: pcol[i], r1: 70, width: 5, life: 0.4 }); });
+        fx.vortex({ x: c.x, y: c.y, colors: pcol, r: 210, n: 120, arms: 4, life: 0.75, dir: -1 }).shake(7); sfx.step(3);
       }
+      // anneau de charge
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.strokeStyle = TIER_COLORS[res.tier];
+      ctx.beginPath(); ctx.arc(210, 210, 203, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = 1;
       const g = ctx.createRadialGradient(210, 210, 0, 210, 210, 60 + k * k * 120);
       g.addColorStop(0, `rgba(255,255,255,${k * k * 0.9})`); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.fillRect(0, 0, 420, 420);
       if (Math.random() < 0.5) fx.burst({ n: 2, colors: ['#fff', '#7cf7ff', '#ff3df2'], speed: [0.5, 2], size: [2, 3], life: [0.3, 0.6] });
     } else if (t < SPIRAL + ROUL) {
-      if (!boomed) { boomed = true; fx.flash({ color: '#fff', alpha: 0.7 }).ring({ color: '#fff', r1: 260, width: 8 }).shake(8); sfx.step(4); }
+      if (!boomed) { boomed = true; const c = onScreen(210, 210); fx.flash({ color: '#fff', alpha: 0.7 }).ring({ ...c, color: '#fff', r1: 260, width: 8 }).wave({ ...c, color: TIER_COLORS[res.tier], r1: 360, cell: 14 }).nova({ ...c, color: TIER_COLORS[res.tier], r: 260 }).shake(8); sfx.step(4); }
       const k = (t - SPIRAL) / ROUL;
       if (now - last > 40 + k * k * 260) { last = now; cur = k > 0.9 ? res.id : pixelId(res.tier, randomSeed()); const g = genesOf(cur); box.querySelector('.fz-label').textContent = g.name; sfx.tick(g.rarity); }
       drawPixel(ctx, 210, 210, 300, it(cur), now / 1000, { still: true });

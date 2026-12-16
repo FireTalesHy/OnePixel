@@ -238,30 +238,21 @@ test('fusion express : tout fusionner d\'un coup, en cascade, sans toucher aux f
   assert.equal(g.fuseAll([0, 1, 2]).count, 0);
 });
 
-test('fusion express : une rareté se débloque après une première fusion de 4 identiques', () => {
+test('fusion express : une rareté se débloque dès qu\'on l\'a trouvée, et le compte annoncé est exact', () => {
   const g = game(11);
-  assert.deepEqual(g.s.stats.fusedTiers, []);
-  for (let i = 0; i < 4; i++) { g.forceTier = 1; g.generate(); }
-  for (let i = 0; i < 2; i++) { g.forceTier = 0; g.generate(); }
   assert.ok(!g.expressUnlocked(1));
-  const mix = g.s.inv.filter((x) => parseId(x.id).tier === 0).map((x) => x.u).concat(g.s.inv.filter((x) => parseId(x.id).tier === 1).slice(0, 2).map((x) => x.u));
-  assert.ok(g.fuse(mix).ok);
-  assert.deepEqual(g.s.stats.fusedTiers, [], 'un mélange ne débloque rien');
-  for (let i = 0; i < 2; i++) { g.forceTier = 1; g.generate(); }
-  const four = g.s.inv.filter((x) => parseId(x.id).tier === 1).slice(0, 4).map((x) => x.u);
-  const r = g.fuse(four);
-  assert.equal(r.result.unlockedExpress, 1); assert.ok(g.expressUnlocked(1)); assert.ok(!g.expressUnlocked(0));
-  const back = validateSave(JSON.parse(JSON.stringify(g.s)));
-  assert.deepEqual(back.stats.fusedTiers, [1]);
-  const old = validateSave({ ...JSON.parse(JSON.stringify(g.s)), stats: { ...g.s.stats, fusedTiers: undefined, fusions: 3 } });
-  assert.deepEqual(old.stats.fusedTiers, [0, 1, 2], 'anciennes sauvegardes avec des fusions : Commun à Rare débloqués');
+  for (let i = 0; i < 21; i++) { g.forceTier = i % 2; g.generate(); }
+  assert.ok(g.expressUnlocked(0) && g.expressUnlocked(1) && !g.expressUnlocked(5));
+  g.s.found[17] = 1; assert.ok(g.expressUnlocked(17));
+  g.s.found[MAX_TIER] = 1; assert.ok(!g.expressUnlocked(MAX_TIER), 'rien au-dessus de la plus haute');
+  for (const l of [[0], [0, 1], [0, 1, 2]]) { const c = new Game(validateSave(JSON.parse(JSON.stringify(g.s)))), n = c.expressCount(l); assert.ok(n > 0); assert.equal(c.fuseAll(l).count, n); }
 });
 
 test('fusion express : marche aussi au-dessus de Transcendant, jusqu\'à OMÉGA', () => {
   for (const t of [8, 17, 18]) {
     const g = game(11), id = LEGENDS.find((l) => l.tier === t), add = () => { for (let i = 0; i < 4; i++) g.s.inv.push({ u: ++g.s.uid, id: legendId(id), e: 'none', a: '', f: false }); };
     add();
-    assert.equal(g.fuse(g.s.inv.map((x) => x.u)).result.unlockedExpress, t);
+    assert.ok(g.fuse(g.s.inv.map((x) => x.u)).ok); assert.ok(g.expressUnlocked(t));
     g.s.inv = []; add();
     const r = g.fuseAll([t]);
     assert.equal(r.count, 1); assert.equal(r.best.tier, t + 1);

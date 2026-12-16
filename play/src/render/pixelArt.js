@@ -1,5 +1,6 @@
 import { RARITY_BY_ID } from '../data/rarities.js';
 import { hsl, texAt, genesOf } from '../core/procgen.js';
+import { auDela, outline } from '../core/absolute.js';
 
 // Rendu d'un pixel procédural : silhouette en cases, texture (recalculée seulement si elle est animée),
 // palette, halo et effets de rareté, anomalies. item = { px: genes, effect, anomaly } (ou { id, … }).
@@ -19,7 +20,7 @@ export function drawPixel(ctx, cx, cy, size, item, t = 0, opts = {}) {
   if (effect === 'pulse' && anim) { const k = 1 + 0.06 * Math.sin(t * 5); ctx.scale(k, k); }
   if (!opts.bare) {
     if (tier >= 2) {
-      const g = ctx.createRadialGradient(0, 0, size * 0.2, 0, 0, size * 0.75);
+      const g = ctx.createRadialGradient(0, 0, size * 0.2, 0, 0, size * 0.5);
       g.addColorStop(0, hexA(rcol, 0.22 + 0.05 * tier)); g.addColorStop(1, hexA(rcol, 0));
       ctx.fillStyle = g; ctx.fillRect(-size, -size, size * 2, size * 2);
     }
@@ -143,7 +144,8 @@ function inkOf(color) { // couleur CSS → [r, v, b]
   return k;
 }
 function tile(px, anomaly, t, hueShift, lit = '') {
-  const { G, mask, pal, layers, base, c, tier } = px, P = pal.length;
+  const { G, pal2, layers, c, tier } = px;
+  let { mask, zone, base } = px;
   const flip = tier === 15 && Math.floor(t * 0.8) % 3 === 2; // Paradoxe : s'inverse par moments
   const inv = anomaly === 'inverted' || flip;
   // rien ne bouge dans la texture : l'image est calculée une fois et gardée avec le pixel
@@ -153,15 +155,21 @@ function tile(px, anomaly, t, hueShift, lit = '') {
   let w = fixed ? null : work.get(G);
   if (!w) { const cv = small(G), cx = cv.getContext('2d'); w = { cv, cx, im: cx.createImageData(G, G) }; if (!fixed) work.set(G, w); }
   const d = w.im.data;
+  if (tier === 19 && t) { // l'au-delà change de forme en continu
+    const m = (px.morph ||= { zone: new Uint8Array(G * G), mask: new Uint8Array(G * G), base: new Float32Array(G * G), at: -1 }), k = Math.floor(t * 15);
+    if (m.at !== k) { m.at = k; auDela(G, k / 15, m.zone, m.base); outline(G, m.zone, m.mask); }
+    ({ zone, mask, base } = m);
+  }
   const veil = lit ? veilOf(px) : null, ink = lit ? inkOf(lit) : null;
-  const live = px.animated && t;
-  const hueAnim = tier === 7 ? t * 60 : tier === 14 || tier === 16 ? t * 120 : tier === 19 ? t * 240 : 0;
+  const live = px.animated && t && tier !== 19;
+  const hueAnim = tier === 7 ? t * 60 : tier === 14 ? t * 120 : tier === 16 ? t * 20 : tier === 19 ? t * 60 : 0;
   const corrupt = anomaly === 'corrupt' ? seeded(px.seed + Math.floor(t * 8)) : null;
   for (let y = 0, i = 0; y < G; y++) {
     for (let x = 0; x < G; x++, i++) {
       const m = mask[i], o = i * 4;
       if (!m) { d[o + 3] = 0; continue; }
       let h, s, l;
+      const z = zone ? zone[i] : 1, pal = z === 2 ? pal2 : px.pal, P = pal.length;
       if (m === 2) { const q = pal[0]; h = q[0]; s = q[1]; l = q[2] * 0.45; }
       else {
         const v = live ? texAt(layers, x, y, t, c) : base[i];
@@ -169,13 +177,16 @@ function tile(px, anomaly, t, hueShift, lit = '') {
         h = p[0]; s = p[1]; l = p[2];
         l += ((G - x - y) / G) * 10; // lumière en haut à gauche
         if (mask[i - 1] === 2 && x < c && y < c) l += 12; // reflet
+        if (z === 3) { s = 60; l = 1 + v * 5; }                  // noir absolu
+        else if (z === 4) { s = Math.min(s, 85); l = 84 + v * 14; } // lumière
+        else if (z === 5) { s = 75; l = 7 + v * 13; }            // espace profond
       }
       h += hueShift + hueAnim;
       if (anomaly === 'chroma') { h += t * 140; s = Math.max(s, 80); }
       if (inv) { h += 180; l = 100 - l; }
       if (corrupt && m === 1 && corrupt() > 0.88) { const k = corrupt() > 0.5; d[o] = k ? 0 : 255; d[o + 1] = 0; d[o + 2] = k ? 0 : 180; d[o + 3] = 255; }
       else rgb(h, s, l, d, o);
-      if (veil) { const a = veil[i]; for (let q = 0; q < 3; q++) d[o + q] += (ink[q] - d[o + q]) * a; }
+      if (veil) { const a = zone && zone[i] !== 1 ? veil[i] * 0.2 : veil[i]; for (let q = 0; q < 3; q++) d[o + q] += (ink[q] - d[o + q]) * a; }
     }
   }
   w.cx.putImageData(w.im, 0, 0);
@@ -194,6 +205,14 @@ function glowOf(px, color) {
   for (let k = 0; k < 2; k++) g.drawImage(img, o, o, GLOW_TILE, GLOW_TILE);
   (px.tiles ||= new Map()).set(key, cv);
   return cv;
+}
+
+/** Les cases d'un pixel (position de -0,5 à 0,5 et couleur), pour le faire exploser ou se construire case par case. */
+export function cellsOf(id, most = 170) {
+  const px = genesOf(id), { G } = px, d = tile(px, '', 0, 0).getContext('2d').getImageData(0, 0, G, G).data, all = [];
+  for (let i = 0; i < G * G; i++) if (d[i * 4 + 3]) all.push({ x: ((i % G) + 0.5) / G - 0.5, y: (Math.floor(i / G) + 0.5) / G - 0.5, s: 1 / G, c: `rgb(${d[i * 4]},${d[i * 4 + 1]},${d[i * 4 + 2]})` });
+  const k = all.length / most;
+  return k <= 1 ? all : Array.from({ length: most }, (_, i) => ({ ...all[Math.floor(i * k)], s: Math.sqrt(k) / G }));
 }
 
 // ---------- canvas vivants : seuls ceux qui sont à l'écran sont redessinés ----------

@@ -67,6 +67,8 @@ export function validateSave(raw) {
   // mode « Réduire les animations » : raretés que le joueur a choisi de voir quand même
   s.settings.animOn = Array.isArray(s.settings.animOn) ? [...new Set(s.settings.animOn.filter((t) => Number.isInteger(t) && t >= 3 && t <= MAX_TIER))] : [];
   if (typeof s.settings.calm !== 'boolean') delete s.settings.calm; // pas encore choisi : on suit le réglage du système
+  if (!Array.isArray(s.settings.express)) s.settings.express = [0, 1, 2]; // raretés cochées dans la Fusion express
+  s.settings.express = [...new Set(s.settings.express.filter((t) => Number.isInteger(t) && t >= 0 && t < MAX_TIER))];
   s.community = { ...d.community, ...(raw.community || {}) };
   s.auto = !!raw.auto;
   s.badges = (raw.badges || []).filter((b) => BADGES.some((x) => x.id === b));
@@ -279,7 +281,6 @@ export class Game {
     const t0 = pxs[0].tier;
     if (pxs.every((p) => p.tier === t0) && !this.s.stats.fusedTiers.includes(t0)) { // 1re fusion de ce niveau : débloquée en express
       this.s.stats.fusedTiers = [...this.s.stats.fusedTiers, t0].sort((a, b) => a - b);
-      r.unlockedExpress = t0;
     }
     const f = this.s.daily.fusion;
     if (f && !f.done) { f.done = true; this.s.credits += FUSION_CHALLENGE_REWARD.credits; this.emit('fusionChallenge', {}); }
@@ -291,8 +292,21 @@ export class Game {
    * Fusion express : fusionne par groupes de 4 tous les pixels des raretés choisies (hors favoris et anomalies),
    * des plus anciens aux plus récents. En cascade, les pixels créés sont refusionnés s'ils restent dans ces raretés.
    */
-  /** La Fusion express ne traite que les raretés déjà fusionnées au moins une fois à la main (4 identiques). */
-  expressUnlocked(t) { return this.s.stats.fusedTiers.includes(t); }
+  /** Une rareté entre dans la Fusion express dès qu'on l'a trouvée une fois (la plus haute n'a rien au-dessus d'elle). */
+  expressUnlocked(t) { return t < MAX_TIER && (this.s.found[t] > 0 || this.s.stats.fusedTiers.includes(t)); }
+  /** Pixels que la Fusion express peut prendre, par rareté (ni favoris, ni anomalies). */
+  expressStock() {
+    const n = Array(RARITIES.length).fill(0);
+    for (const x of this.s.inv) if (!x.f && !x.a) n[tierOf(x.id)]++;
+    return n;
+  }
+  /** Nombre de fusions que fuseAll(tiers) fera, cascade comprise. */
+  expressCount(tiers) {
+    const n = this.expressStock(), on = new Set(tiers);
+    let total = 0;
+    for (let t = 0; t < MAX_TIER; t++) if (on.has(t)) { const k = Math.floor(n[t] / FUSE_COUNT); total += k; n[t + 1] += k; }
+    return total;
+  }
   fuseAll(tiers = [0, 1, 2], { cascade = true } = {}) {
     const allowed = new Set(tiers), results = [];
     let again = true;

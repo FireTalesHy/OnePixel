@@ -28,6 +28,25 @@ function spark(color, shape, s, dpr) {
   if (sparks.size > 400) sparks.delete(sparks.keys().next().value);
   return c;
 }
+// Couronne de rayons : dessinée une fois, puis seulement tournée et agrandie.
+const suns = new Map();
+function sun(color, n, wd) {
+  const key = `${color}|${n}|${wd}`;
+  let c = suns.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.translate(256, 256); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.35;
+  for (let i = 0; i < n; i++) {
+    const f = g.createLinearGradient(0, 0, 0, -256);
+    f.addColorStop(0, color === 'rainbow' ? `hsl(${(i * 360) / n},100%,65%)` : color); f.addColorStop(1, 'transparent');
+    g.rotate(TAU / n); g.fillStyle = f;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(256 * wd, -256); g.lineTo(-256 * wd, -256); g.fill();
+  }
+  suns.set(key, c);
+  if (suns.size > 24) suns.delete(suns.keys().next().value);
+  return c;
+}
 function star(g, s) {
   g.beginPath();
   for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.45 : s * 1.3, a = (i * Math.PI) / 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
@@ -52,7 +71,7 @@ export class FX {
   }
   size() {
     this.dirty = false;
-    const r = this.cv.getBoundingClientRect(), dpr = quality < 0.7 ? 1 : Math.min(2, devicePixelRatio || 1);
+    const r = this.cv.getBoundingClientRect(), dpr = quality < 0.7 ? 1 : Math.min(r.width * r.height > 250000 ? 1.5 : 2, devicePixelRatio || 1);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     this.dpr = dpr; this.W = r.width; this.H = r.height;
@@ -110,6 +129,38 @@ export class FX {
       this.burst({ x, y, n: 70, colors: [c, '#fff'], speed: [1.5, 5.5], life: [0.8, 1.5], gravity: 0.05, size: [2, 4], glow: true });
       this.ring({ x, y, color: c, r1: 90, width: 3, life: 0.5 });
     } });
+  }
+  /** Les cases d'un pixel arrivent de partout et le construisent (ou, avec `to`, quittent un pixel vers un point). */
+  assemble({ x = this.cx, y = this.cy, cells, size = 170, life = 0.55, from = null } = {}) {
+    for (const c of cells) {
+      const a = rnd(0, TAU), d = rnd(0.5, 0.9) * Math.max(this.W, this.H) * 0.6;
+      const [x0, y0] = from ? [from.x + c.x * from.size, from.y + c.y * from.size] : [x + Math.cos(a) * d, y + Math.sin(a) * d];
+      this.add({ k: 'cell', x0, y0, x1: x + c.x * size, y1: y + c.y * size, s: Math.max(2, c.s * (from ? from.size : size) * 1.05), c: c.c, life: life * rnd(0.7, 1), bend: rnd(-0.5, 0.5) });
+    }
+    return this;
+  }
+  /** Le pixel éclate : chaque case part avec sa vraie couleur. */
+  shatter({ x = this.cx, y = this.cy, cells, size = 170, power = 7 } = {}) {
+    const step = 1 / Math.max(0.4, quality);
+    for (let i = 0; i < cells.length; i += step) {
+      const c = cells[Math.floor(i)], d = Math.hypot(c.x, c.y) || 0.1, v = power * rnd(0.5, 1.4);
+      this.add({ k: 'p', x: x + c.x * size, y: y + c.y * size, vx: (c.x / d) * v + rnd(-1, 1), vy: (c.y / d) * v + rnd(-1.5, 0.5), s: Math.max(2, c.s * size), life: rnd(0.8, 1.7), c: c.c, g: 0.14, drag: 0.982, shape: 'sq', spin: rnd(-0.2, 0.2), rot: 0, glow: false });
+    }
+    return this;
+  }
+  wave({ x = this.cx, y = this.cy, color = '#fff', r1 = 320, cell = 14, life = 0.8, delay = 0 } = {}) { return this.add({ k: 'wave', x, y, c: color, r1, cell, life, delay }); }
+  vortex({ x = this.cx, y = this.cy, colors = ['#fff'], n = 150, arms = 3, r = 340, size = 6, life = 3, dir = 1, tilt = 1, delay = 0 } = {}) { return this.add({ k: 'vortex', x, y, colors, n: Math.ceil(n * quality), arms, r, size, life, dir, tilt, delay }); }
+  comets({ dur = 2, rate = 5, colors = ['#fff'] } = {}) {
+    return this.emitter({ t: 0, dur, rate, acc: 0.9, fn: () => { const v = rnd(9, 16), a = rnd(0.5, 0.9), l = Math.random() < 0.5 ? 1 : -1; this.add({ k: 'comet', x: l > 0 ? rnd(-0.2, 0.6) * this.W : rnd(0.4, 1.2) * this.W, y: -20, vx: Math.cos(a) * v * l, vy: Math.sin(a) * v, s: rnd(2, 4), c: pick(colors), life: rnd(0.8, 1.3) }); } });
+  }
+  beam({ x = this.cx, color = '#fff', width = 130, life = 1.6, delay = 0 } = {}) { return this.add({ k: 'beam', x, c: color, w: width, life, delay }); }
+  nova({ x = this.cx, y = this.cy, color = '#fff', r = 420, life = 1, delay = 0 } = {}) { return this.add({ k: 'nova', x, y, c: color, r, life, delay }); }
+  stars({ color = '#fff', n = 9, life = 4, delay = 0 } = {}) { return this.add({ k: 'stars', c: color, life, delay, pts: Array.from({ length: n }, (_, i) => [(i + 0.5) / n, i % 2 ? rnd(0.08, 0.3) : rnd(0.7, 0.93)]) }); }
+  clock({ color = '#fff', r = Math.min(this.W, this.H) * 0.46, life = 4, dir = 1, delay = 0 } = {}) { return this.add({ k: 'clock', x: this.cx, y: this.cy, c: color, r, life, dir, delay }); }
+  lemni({ colors = ['#fff'], r = Math.min(this.W * 0.47, 420), size = 9, life = 4, delay = 0 } = {}) { return this.add({ k: 'lemni', x: this.cx, y: this.cy, colors, r, size, life, delay }); }
+  /** Éruption depuis le bas de l'écran. */
+  geyser({ dur = 2, rate = 90, colors = ['#ff6a2b'], size = [3, 8] } = {}) {
+    return this.emitter({ t: 0, dur, rate, acc: 0, many: true, fn: () => this.add({ k: 'p', x: this.cx + rnd(-40, 40), y: this.H + 5, vx: rnd(-4, 4), vy: -rnd(0.016, 0.024) * this.H, s: rnd(...size), life: rnd(1.2, 2), c: pick(colors), g: 0.22, drag: 0.995, shape: 'sq', spin: rnd(-0.2, 0.2), rot: 0, glow: true }) });
   }
   shake(amount = 10) { if (this.off?.()) return this; this.shakeAmt = Math.max(this.shakeAmt, amount); this.start(); return this; }
   clear() { this.items = []; this.emitters = []; this.ctx.clearRect(0, 0, this.cv.width, this.cv.height); }
@@ -193,18 +244,84 @@ export class FX {
         break;
       }
       case 'rays': {
-        const alpha = Math.min(1, k * 5) * Math.min(1, (1 - k) * 3);
         ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.age * it.spin);
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < it.n; i++) {
-          ctx.rotate(TAU / it.n);
-          const g = ctx.createLinearGradient(0, 0, 0, -it.len);
-          const c = it.rainbow ? `hsl(${(i * 360) / it.n + it.age * 120},100%,65%)` : it.c;
-          g.addColorStop(0, c); g.addColorStop(1, 'transparent');
-          ctx.globalAlpha = alpha * 0.35; ctx.fillStyle = g;
-          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(it.len * it.wd, -it.len); ctx.lineTo(-it.len * it.wd, -it.len); ctx.fill();
-        }
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k * 5) * Math.min(1, (1 - k) * 3);
+        ctx.drawImage(sun(it.rainbow ? 'rainbow' : it.c, it.n, it.wd), -it.len, -it.len, it.len * 2, it.len * 2);
         ctx.restore();
+        break;
+      }
+      case 'cell': { // une case qui rejoint sa place (ou le centre)
+        const e = k * k * (3 - 2 * k), w = Math.sin(k * Math.PI) * it.bend, dx = it.x1 - it.x0, dy = it.y1 - it.y0;
+        ctx.globalAlpha = Math.min(1, k * 5); ctx.fillStyle = it.c;
+        const z = it.s * (1 + (1 - e) * 0.5);
+        ctx.fillRect(it.x0 + dx * e - dy * w - z / 2, it.y0 + dy * e + dx * w - z / 2, z, z);
+        break;
+      }
+      case 'wave': { // onde de choc en cases
+        const R = it.r1 * (1 - Math.pow(1 - k, 2)), g = it.cell, n = Math.min(72, Math.ceil((TAU * R) / (g * 2.2)));
+        ctx.fillStyle = it.c; ctx.globalAlpha = (1 - k) * 0.85;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU, q = R + ((i * 7) % 3) * g * 0.7;
+          const x = Math.round((Math.cos(a) * q) / g) * g, y = Math.round((Math.sin(a) * q) / g) * g, z = g * (1 - k * 0.6) * (i % 2 ? 1 : 0.6);
+          ctx.fillRect(it.x + x - z / 2, it.y + y - z / 2, z, z);
+        }
+        break;
+      }
+      case 'vortex': { // bras de galaxie qui se déploient
+        ctx.globalAlpha = Math.min(1, k * 6) * Math.min(1, (1 - k) * 2.5);
+        const open = 0.25 + 0.75 * (1 - Math.pow(1 - k, 2));
+        for (let i = 0; i < it.n; i++) {
+          const q = (i + 1) / it.n, a = (i % it.arms) * (TAU / it.arms) + q * 5 * it.dir + it.age * it.dir * (2.6 - q * 1.6), R = q * it.r * open, z = it.size * (1.3 - q * 0.6);
+          ctx.fillStyle = it.colors[i % it.colors.length];
+          ctx.fillRect(it.x + Math.cos(a) * R - z / 2, it.y + Math.sin(a) * R * it.tilt - z / 2, z, z);
+        }
+        break;
+      }
+      case 'comet': {
+        it.x += it.vx * f; it.y += it.vy * f;
+        ctx.lineCap = 'round'; ctx.strokeStyle = it.c;
+        for (let q = 0; q < 3; q++) { // traînée en trois traits de plus en plus longs et pâles
+          ctx.globalAlpha = (1 - k) * [0.9, 0.4, 0.18][q]; ctx.lineWidth = it.s * [1, 1.6, 2.4][q];
+          const L = [5, 12, 22][q]; ctx.beginPath(); ctx.moveTo(it.x, it.y); ctx.lineTo(it.x - it.vx * L * 0.6, it.y - it.vy * L * 0.6); ctx.stroke();
+        }
+        ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff'; ctx.fillRect(it.x - it.s, it.y - it.s, it.s * 2, it.s * 2);
+        break;
+      }
+      case 'beam': { // pilier de lumière
+        const w = it.w * Math.min(1, k * 7) * (1 - k * k), al = Math.min(1, (1 - k) * 2);
+        ctx.fillStyle = it.c;
+        for (const [m, a] of [[2.6, 0.1], [1.6, 0.18], [1, 0.3]]) { ctx.globalAlpha = al * a; ctx.fillRect(it.x - (w * m) / 2, 0, w * m, this.H); }
+        ctx.fillStyle = '#fff'; ctx.globalAlpha = al * 0.55; ctx.fillRect(it.x - w * 0.2, 0, w * 0.4, this.H);
+        break;
+      }
+      case 'nova': { // boule de lumière (ou d'ombre) qui enfle
+        const e = 1 - Math.pow(1 - k, 3); ctx.fillStyle = it.c;
+        for (const m of [1, 0.75, 0.5]) { ctx.globalAlpha = (1 - k) * 0.28; ctx.beginPath(); ctx.arc(it.x, it.y, it.r * e * m, 0, TAU); ctx.fill(); }
+        break;
+      }
+      case 'stars': { // constellation : les étoiles s'allument, puis se relient
+        const a = Math.min(1, (1 - k) * 3), n = it.pts.length, on = Math.min(n, (it.age / it.life) * n * 2.2);
+        ctx.strokeStyle = ctx.fillStyle = it.c; ctx.lineWidth = 1.5; ctx.globalAlpha = a * 0.55; ctx.beginPath();
+        for (let i = 1; i < on; i++) { const [x0, y0] = it.pts[i - 1], [x, y] = it.pts[i], p = Math.min(1, on - i); ctx.moveTo(x0 * this.W, y0 * this.H); ctx.lineTo((x0 + (x - x0) * p) * this.W, (y0 + (y - y0) * p) * this.H); }
+        ctx.stroke(); ctx.fillStyle = '#fff';
+        for (let i = 0; i < on; i++) { const z = 4 + 3 * Math.sin(it.age * 5 + i * 2); ctx.globalAlpha = a; ctx.fillRect(it.pts[i][0] * this.W - z / 2, it.pts[i][1] * this.H - z / 2, z, z); ctx.globalAlpha = a * 0.4; ctx.fillRect(it.pts[i][0] * this.W - z * 2, it.pts[i][1] * this.H - 0.75, z * 4, 1.5); ctx.fillRect(it.pts[i][0] * this.W - 0.75, it.pts[i][1] * this.H - z * 2, 1.5, z * 4); }
+        break;
+      }
+      case 'clock': { // cadran géant, aiguilles folles
+        const a = Math.min(1, k * 5) * Math.min(1, (1 - k) * 3), R = it.r;
+        ctx.save(); ctx.translate(it.x, it.y); ctx.strokeStyle = it.c; ctx.lineCap = 'round'; ctx.globalAlpha = a * 0.6;
+        ctx.beginPath(); for (let i = 0; i < 60; i++) { const g = (i / 60) * TAU + it.age * 0.15, q = i % 5 ? 0.96 : 0.88; ctx.moveTo(Math.cos(g) * R * q, Math.sin(g) * R * q); ctx.lineTo(Math.cos(g) * R, Math.sin(g) * R); } ctx.lineWidth = 3; ctx.stroke();
+        for (const [sp, len, w] of [[7, 0.84, 3], [-2.2, 0.62, 7]]) { const g = it.age * sp * it.dir; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(g) * R * len, Math.sin(g) * R * len); ctx.stroke(); }
+        ctx.restore();
+        break;
+      }
+      case 'lemni': { // ruban de l'infini
+        const n = 84; ctx.globalAlpha = Math.min(1, k * 5) * Math.min(1, (1 - k) * 3);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + it.age * 1.8, q = 1 + Math.sin(a) ** 2, z = it.size * (0.5 + 0.8 * ((i % 21) / 21));
+          ctx.fillStyle = it.colors[Math.floor(i / 7) % it.colors.length];
+          ctx.fillRect(it.x + (it.r * Math.cos(a)) / q - z / 2, it.y + (it.r * Math.sin(a) * Math.cos(a) * 1.25) / q - z / 2, z, z);
+        }
         break;
       }
       case 'flash': ctx.globalAlpha = it.a * (1 - k) ** 2; ctx.fillStyle = it.c; ctx.fillRect(0, 0, this.W, this.H); break;
