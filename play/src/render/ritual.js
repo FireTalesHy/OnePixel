@@ -2,7 +2,7 @@
 // piliers et des rubans de lumière montent, une tour d'anneaux se dresse, tout explose, puis une couronne de cristaux se pose.
 // Chaque rareté a sa formule de mathématiques ou de physique, et la figure que cette formule dessine vraiment.
 import { calabi } from '../core/absolute.js';
-import { perf } from './perf.js';
+import { perf, setLite } from './perf.js';
 const { sin, cos, abs, min, max, PI, pow, exp, floor, sqrt, random, hypot } = Math;
 const TAU = PI * 2, clamp = (x) => max(0, min(1, x)), ease = (x) => 1 - pow(1 - clamp(x), 3), soft = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const board = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -156,6 +156,7 @@ export class Ritual {
   /** S'adapte en une fraction de seconde : moins de points dessinés, puis moins de détails, puis 30 images par seconde fixes. */
   tune(raw) {
     this.cost = this.cost ? this.cost * 0.85 + raw * 0.15 : raw; if (++this.seen < 8) return;
+    if (this.cost > 1 / 13 && !perf.lite) setLite(true, 'auto'); // bien trop lent : la prochaine fois, ce sera la vidéo
     if (this.cost > 1 / 40 && (this.scale > 0.5 || this.lod || !this.gap)) {
       if (this.scale > 0.8) this.scale = 0.75; else if (!this.gap) this.gap = 1 / 34; else if (this.lod) this.lod = 0; else if (this.cost > 1 / 26) this.scale = 0.5; this.seen = 0; this.cost = 0;
     }

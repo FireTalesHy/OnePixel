@@ -6,6 +6,7 @@ import { LEGEND_MIN_TIER } from './data/legends.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed } from './core/procgen.js';
 import { cellsOf, pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
 import { perf, note, setLite } from './render/perf.js';
+import { play as playFilm, preload as preloadFilms } from './render/film.js';
 import { Ritual } from './render/ritual.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
@@ -124,16 +125,17 @@ function levelUI() {
   const c = $('#lvl'); if (c) c.title = `Niveau ${S.level} · ${S.xp} / ${need} XP`;
 }
 const gfx = new FX($('#fxlayer'));
-gfx.off = calm;
+const light = () => calm() || perf.lite; // pas de particules : mode calme ou mode fluide
+gfx.off = light;
 function floater(x, y, html, cls = '', delay = 0) {
-  if (calm()) return;
+  if (light()) return;
   const el = h(`<div class="floater ${cls}" style="left:${x}px;top:${y}px;animation-delay:${delay}s">${html}</div>`);
   document.body.append(el);
   setTimeout(() => el.remove(), 1600 + delay * 1000);
 }
 function coins(fromEl, n, done) {
   const to = $('#credits')?.closest('.chip');
-  if (!fromEl || !to || calm() || !n) { done?.(); return; }
+  if (!fromEl || !to || light() || !n) { done?.(); return; }
   const a = fromEl.getBoundingClientRect(), b = to.getBoundingClientRect();
   let left = n;
   for (let i = 0; i < n; i++) {
@@ -153,7 +155,7 @@ function coins(fromEl, n, done) {
 const bannerQ = [];
 let bannerOn = false;
 function banner(o) {
-  if (calm()) { toast(`${o.icon ? `<span class="t-ico">${o.icon}</span> ` : ''}<b>${o.title}</b>${o.sub ? `<br><span class="small muted">${o.sub}</span>` : ''}`, 'gold'); return; }
+  if (light()) { toast(`${o.icon ? `<span class="t-ico">${o.icon}</span> ` : ''}<b>${o.title}</b>${o.sub ? `<br><span class="small muted">${o.sub}</span>` : ''}`, 'gold'); return; }
   bannerQ.push(o); if (!bannerOn) nextBanner(); }
 function nextBanner() {
   const o = bannerQ.shift();
@@ -348,7 +350,7 @@ function viewGen() {
         <label class="switch"><input type="checkbox" id="calm" ${calm() ? 'checked' : ''}> Réduire les animations</label>
         <label class="switch"><input type="checkbox" id="lite" ${perf.lite ? 'checked' : ''}> Mode fluide <small class="muted">(pour tablettes et appareils lents)</small></label>
         <label class="switch"><input type="checkbox" id="spin" ${S.settings.spin && !calm() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Tirage animé</label>
-        <label class="switch"><input type="checkbox" id="fuse-anim" ${fuseShow() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Animation de fusion</label>
+        <label class="switch"><input type="checkbox" id="fuse-anim" ${fuseShow() ? 'checked' : ''} ${light() ? 'disabled' : ''}> Animation de fusion</label>
         <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">${calm() ? 'Plus rien ne bouge dans le jeu. Touche une rareté pour garder quand même son animation d\'ouverture.' : 'Une fois une animation vue, tu peux la couper : le pixel s\'affiche alors directement, sans grand écran ni pause, même s\'il est nouveau. Ça vaut aussi pour les fusions.'}</p><div class="anim-list" id="anim-list"></div></div>
         <span class="muted small">Espace pour générer · ${game.perRoll()} pixel${game.perRoll() > 1 ? 's' : ''} par génération · collection ${S.inv.length} / ${game.capacity()}</span>
       </div></section>
@@ -382,7 +384,10 @@ function applyCalm() {
   calmClass(); gfx.stop(); stageFX?.stop(); startBg(); save();
   const y = scrollY; render(); scrollTo(0, y);
 }
-perf.onChange = () => { startBg(); gfx.dirty = true; const c = $('#lite'); if (c) c.checked = perf.lite; };
+/** Mode fluide : les vidéos des raretés à portée se téléchargent en avance, des plus courantes aux plus rares. */
+const warmFilms = () => { if (!perf.lite || (calm() && !S.settings.animOn?.length)) return; const top = Math.min(MAX_TIER, Math.max(S.runBest, 3) + 2); preloadFilms([...Array.from({ length: top - 2 }, (_, i) => String(i + 3)).reverse(), ...(top >= 18 ? ['18b'] : []), ...(top >= MAX_TIER ? ['rebirth'] : [])]); };
+setTimeout(warmFilms, 1500);
+perf.onChange = () => { warmFilms(); startBg(); gfx.dirty = true; const c = $('#lite'); if (c) c.checked = perf.lite; };
 sysCalm.addEventListener?.('change', () => { if (S.settings.calm == null) applyCalm(); });
 function fillHistory(box) {
   // un tirage n'ajoute qu'une vignette : on garde les autres
@@ -467,15 +472,15 @@ function shuffle(res, done) {
   // plus de suspense quand c'est rare : le défilement ralentit plus longtemps
   const best = res.find((r) => r.tier === top) || res[0];
   const extra = ((top >= 2 ? 400 : 0) + (top >= 3 ? 400 : 0) + (top >= 4 ? 300 * Math.min(8, top - 3) : 0)) * animSpeed(best, res.luck);
-  const dur = Math.max(1000, game.rollTime() * 1300) + extra;
+  const dur = Math.max(1000, game.rollTime() * 1300) + (perf.lite ? extra * 0.5 : extra);
   const t0 = performance.now();
   let last = 0, cur = fillerId(), drawn = '', skip = false, lit = false;
   const nm = $('#big-info .nm');
   big.onclick = () => { skip = true; };
   const frame = (now) => {
     const k = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / dur));
-    const interval = 45 + k * k * 380;
-    cv.style.transform = `rotate(${Math.sin(now / 35) * k * (top >= 3 ? 4 : 1.5)}deg) scale(${1 + k * 0.04})`;
+    const interval = (perf.lite ? 120 : 45) + k * k * 380;
+    if (!perf.lite) cv.style.transform = `rotate(${Math.sin(now / 35) * k * (top >= 3 ? 4 : 1.5)}deg) scale(${1 + k * 0.04})`;
     if (top >= 2 && k > 0.55 && !lit) { lit = true; big.style.setProperty('--sus', TIER_COLORS[top]); big.classList.add('suspense'); }
     if (now - last > interval && k < 1) {
       last = now; cur = fillerId();
@@ -502,14 +507,14 @@ function ensureStageFX() {
   if (!cv) return null;
   if (!stageFX || stageFX.cv !== cv) {
     stageFX?.stop();
-    stageFX = new FX(cv); stageFX.off = calm;
+    stageFX = new FX(cv); stageFX.off = light;
     stageFX.onShake = (x, y) => { const st = $('.hero-gen'); if (st) st.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; };
   }
   return stageFX;
 }
 function stageEffects(res) {
   const fx = ensureStageFX();
-  if (!fx || calm()) return;
+  if (!fx || light()) return;
   fx.size();
   const base = fx.cv.getBoundingClientRect(), cvs = [$('#big canvas'), ...$$('#extras canvas')];
   const top = res.reduce((a, b) => (b.tier > a.tier ? b : a), res[0]);
@@ -535,7 +540,7 @@ function stageEffects(res) {
 /** La rareté claque à l'écran : étincelles autour du titre, tremblement, son. */
 function titleFx(r) {
   const t = $('#big-info .rbx');
-  if (!t || calm() || animOff(r.tier)) return;
+  if (!t || light() || animOff(r.tier)) return;
   const b = t.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, pal = TIER_PALETTES[r.tier];
   setTimeout(() => {
     gfx.burst({ x, y, n: 10 + r.tier * 8, colors: [...pal, '#fff'], speed: [1.5, 3 + r.tier * 0.6], size: [2, 5], shape: 'star', glow: r.tier >= 3, life: [0.4, 0.9], gravity: 0.03 });
@@ -606,7 +611,7 @@ const animOn = (t) => Array.isArray(S.settings.animOn) && S.settings.animOn.incl
 const animOff = (t) => Array.isArray(S.settings.animOff) && S.settings.animOff.includes(t);
 /** Après une fusion : montrer la grande ouverture de cette rareté ? */
 const opens = (t) => (calm() ? animOn(t) : t >= 4 && !animOff(t));
-const fuseShow = () => !calm() && S.settings.fuseAnim !== false; // pixels qui tourbillonnent avant le résultat
+const fuseShow = () => !light() && S.settings.fuseAnim !== false; // pixels qui tourbillonnent avant le résultat
 function fillAnimFilter(box) {
   if (!box) return;
   box.replaceChildren();
@@ -664,7 +669,34 @@ const letters = (txt, rid, d0 = 0) => {
   const n = txt.length;
   return [...txt].map((ch, i) => `<span style="color:${rid ? gradAt(rid, n > 1 ? i / (n - 1) : 0.5) : '#ff6bd5'};animation-delay:${d0 + i * 0.05}s, ${0.8 + i * 0.07}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
 };
+/** Mode fluide : une vidéo toute prête et du texte, rien d'autre ne tourne. */
+let film = null;
+function filmStage(name, rate, onBoom) {
+  const el = $('#reveal');
+  clearTimeout(autoTimer); film?.stop(); ritual?.stop(); ritual = null; overlayFX?.stop(); gfx.stop(); stageFX?.stop();
+  el.innerHTML = '<div class="film-text"></div>'; el.className = 'filmed'; el.hidden = false;
+  document.documentElement.classList.add('showing');
+  film = playFilm(el, name, { rate, onBoom });
+  return el.querySelector('.film-text');
+}
+function revealFilm(r, hold, speed) {
+  const R = RARITY_BY_ID[r.rarity], isAnom = r.anomaly && r.tier < 4, px = genesOf(r.id), el = $('#reveal');
+  el.style.setProperty('--rc', isAnom ? '#ff6bd5' : R.color);
+  const st = revealState = { phase: 'film', timers: [], raf: 0 }, wait = hold || HOLD_MS * holdScale;
+  let shownAt = 0;
+  const box = filmStage(r.tier === 18 && px.legend?.n === 2 ? '18b' : String(Math.max(3, r.tier)), Math.min(2, 1 / Math.max(0.5, speed)), () => {
+    if (revealState !== st) return;
+    shownAt = performance.now();
+    box.innerHTML = `<div class="f-rar rtxt" data-r="${isAnom ? 'mythic' : r.rarity}">${isAnom ? 'ANOMALIE' : R.name.toUpperCase()}</div>${r.isNew ? `<div class="f-new">${r.newLegend ? `NOUVELLE LÉGENDE · ${S.legends.length} / ${LEGENDS.length}` : 'NOUVEAU !'}</div>` : ''}<div class="f-px"></div>
+      <div class="f-name"><b>${esc(nameOf(r.id, r.anomaly))}</b><span>${r.anomaly ? `⚠ ${ANOMALY_BY_ID[r.anomaly].name} · ` : ''}${r.effect && r.effect !== 'none' ? `${EFFECT_BY_ID[r.effect].name} · ` : ''}${r.fused ? 'Né d\'une fusion' : `1 chance sur ${fmt(R.odds)}`}</span><span class="f-hint"></span></div>`;
+    box.querySelector('.f-px').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 220, { bare: true }));
+    sfx.boom(r.tier); st.timers.push(setTimeout(() => sfx.reveal(Math.max(r.tier, 3)), 120), setTimeout(() => { const q = box.querySelector('.f-hint'); if (q) q.textContent = 'Touchez pour continuer'; }, wait));
+  });
+  sfx.whoosh();
+  el.onclick = () => { if (!shownAt) film?.skip(); else if (performance.now() - shownAt > Math.max(400, wait)) closeReveal(); };
+}
 function reveal(r, hold = 0, speed = 1) {
+  if (perf.lite) { revealFilm(r, hold, speed); return; }
   const sp = Math.max(0.3, Math.min(1, speed)), later = (fn, ms) => setTimeout(fn, ms * sp);
   clearTimeout(autoTimer);
   const R = RARITY_BY_ID[r.rarity];
@@ -801,7 +833,7 @@ function closeReveal() {
   const st = revealState;
   if (st) { st.timers.forEach(clearTimeout); cancelAnimationFrame(st.raf); }
   revealState = null;
-  ritual?.stop(); ritual = null;
+  ritual?.stop(); ritual = null; film?.stop(); film = null;
   overlayFX?.stop();
   $('#reveal').hidden = true; $('#reveal').innerHTML = ''; $('#reveal').onclick = null;
   $('#reveal').className = ''; document.documentElement.classList.remove('showing');
@@ -1201,6 +1233,16 @@ function askRebirth() {
 function rebirthShow() {
   const n = S.rebirths, perk = REBIRTH_PERKS.find((p) => p.at === n), done = () => { header(); go('profile'); scrollTo(0, 0); };
   if (calm()) { done(); toast(`🔥 <b>Rebirth ${n}</b> ! Crédits ${times(game.rebirthCredits())} · Chance ${times(game.rebirthLuck())}`, 'gold'); return; }
+  if (perf.lite) {
+    const st = revealState = { phase: 'film', timers: [], raf: 0 }; let shownAt = 0; onRevealClose = done; sfx.whoosh();
+    const box = filmStage('rebirth', 1, () => {
+      if (revealState !== st) return;
+      shownAt = performance.now(); sfx.boom(14); setTimeout(() => sfx.reveal(14), 150);
+      box.innerHTML = `<div class="rb-label big">REBIRTH</div><div class="f-px"><div class="rb-num huge" style="--len:${String(n).length}">${n}</div></div><div class="f-name"><b>${rbTitle()}</b><span>Crédits ${times(game.rebirthCredits())} · Chance ${times(game.rebirthLuck())}</span>${perk ? `<span>${perk.icon} ${perk.desc}</span>` : ''}<span class="f-hint">Touchez pour commencer ta nouvelle vie</span></div>`;
+    });
+    $('#reveal').onclick = () => { if (!shownAt) film?.skip(); else if (performance.now() - shownAt > HOLD_MS) closeReveal(); };
+    return;
+  }
   const box = openOverlay('#ff6a2b'), fx = overlayFX, cv = document.createElement('canvas'), CHARGE = 3600;
   cv.className = 'ritual'; $('#reveal').prepend(cv); $('#reveal').classList.add('cine');
   ritual = new Ritual(cv, { tier: MAX_TIER, rebirth: true, colors: ['#ff6a2b', '#ffd23f', '#ff2e63', '#ffffff'], charge: CHARGE / 1000, focus: 0.4 });
@@ -1325,7 +1367,8 @@ async function openProfile(id) {
 }
 
 // ---------- démarrage ----------
-startPixelLoop((c) => calm() && !c.closest('#reveal'));
+// pendant une révélation, rien d'autre ne se dessine ; en mode fluide, les pixels de la page ne bougent pas
+startPixelLoop((c) => (light() || document.documentElement.classList.contains('showing')) && !c.closest('#reveal'));
 game.afterChange();
 render();
 scheduleAuto();

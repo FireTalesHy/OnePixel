@@ -883,3 +883,22 @@ html.lite .rbx { animation: none !important; }
 html.lite :is(.card, .pcard, .sc-slot, .slot, .panel, .stat) { box-shadow: 0 0 0 1px rgba(128, 128, 160, .22) !important; }
 html.lite .px-canvas, html.lite .pickaxe { filter: none !important; }
 html.lite .dots { display: none; }
+
+/* ---------- mode fluide : révélation en vidéo ---------- */
+#reveal.filmed { display: block; background: #05040c !important; animation: none; }
+#reveal.filmed[hidden] { display: none; }
+#reveal .film { position: absolute; left: 50%; top: 0; height: 100%; aspect-ratio: 3 / 4; transform: translateX(-50%); object-fit: cover; pointer-events: none; }
+.film-text { position: absolute; inset: 0; text-align: center; color: #fff; }
+.film-text > * { position: absolute; left: 50%; transform: translateX(-50%); }
+.f-rar { top: 9%; font: 900 min(13vw, 8.5vh)/1.1 var(--chunky); white-space: nowrap; animation: none !important; filter: none !important; background-position: 30% 0; }
+.f-new { top: 19%; font: 900 min(5vw, 3vh)/1.1 var(--chunky); color: #ffd23f; white-space: nowrap; }
+.f-px { top: 40%; transform: translate(-50%, -50%) !important; } .f-px .px-canvas { animation: fPop .35s ease-out; }
+@keyframes fPop { from { transform: scale(.2); opacity: 0; } }
+.f-name { top: 66%; display: grid; gap: 3px; background: #05040cd0; border-radius: 16px; padding: 8px 18px; max-width: 92vw; font-size: 14px; } .f-name b { font-size: 20px; } .f-hint { min-height: 1.3em; opacity: .75; font-size: 13px; }
+.film-text .rb-label.big { top: 10%; } .film-text .rb-num { text-shadow: 0 6px 0 #3a0612; }
+html.lite .panel, html.lite .hero-gen { backdrop-filter: none; }
+html.lite .px-canvas.tickpop, html.lite .bump, html.lite .land, html.lite .gen-btn.press { animation: none !important; }
+html.lite #vignette, html.lite #fxlayer, html.lite .stage-fx, html.lite #bg { display: none; }
+.f-px .px-canvas { width: min(36vh, 62vw) !important; height: min(36vh, 62vw) !important; image-rendering: pixelated; }
+.film-text::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(#05040cf0 35%, transparent); } .f-new { text-shadow: 0 2px 4px #000, 0 0 2px #000; }
+.filmed:has(.film-text:empty) .film-text::before { display: none; }
