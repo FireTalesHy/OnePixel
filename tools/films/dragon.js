@@ -2,14 +2,14 @@
 // Modèle sculpté par une fonction de distance, converti en triangles, éclairé en WebGL. Rendu image par image (voir rendu.cjs).
 const { sin, cos, abs, min, max, PI, sqrt, hypot, floor, pow, exp } = Math;
 const TAU = PI * 2, cl = (x, a = 0, b = 1) => max(a, min(b, x)), mix = (a, b, k) => a + (b - a) * k, sm = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-const V = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm: (a) => { const l = hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix: (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)] };
+export const V = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm: (a) => { const l = hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix: (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)] };
 let seed = 7; const rnd = (a = 0, b = 1) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return a + (seed / 4294967296) * (b - a); };
 
 // ---------- sculpture de la tête ----------
-const smin = (a, b, k) => { const h = cl(0.5 + (0.5 * (b - a)) / k); return mix(b, a, h) - k * h * (1 - h); };
-const ell = (p, c, r) => { const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2], k = hypot(x, y, z); return (k - 1) * min(...r); };
-const cap = (p, a, b, ra, rb) => { const ab = V.sub(b, a), ap = V.sub(p, a), h = cl(V.dot(ap, ab) / V.dot(ab, ab)); return hypot(ap[0] - ab[0] * h, ap[1] - ab[1] * h, ap[2] - ab[2] * h) - mix(ra, rb, h); };
-const chain = (p, pts, ra, rb) => { let d = 9; for (let i = 0; i < pts.length - 1; i++) d = min(d, cap(p, pts[i], pts[i + 1], mix(ra, rb, i / (pts.length - 1)), mix(ra, rb, (i + 1) / (pts.length - 1)))); return d; };
+export const smin = (a, b, k) => { const h = cl(0.5 + (0.5 * (b - a)) / k); return mix(b, a, h) - k * h * (1 - h); };
+export const ell = (p, c, r) => { const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2], k = hypot(x, y, z); return (k - 1) * min(...r); };
+export const cap = (p, a, b, ra, rb) => { const ab = V.sub(b, a), ap = V.sub(p, a), h = cl(V.dot(ap, ab) / V.dot(ab, ab)); return hypot(ap[0] - ab[0] * h, ap[1] - ab[1] * h, ap[2] - ab[2] * h) - mix(ra, rb, h); };
+export const chain = (p, pts, ra, rb) => { let d = 9; for (let i = 0; i < pts.length - 1; i++) d = min(d, cap(p, pts[i], pts[i + 1], mix(ra, rb, i / (pts.length - 1)), mix(ra, rb, (i + 1) / (pts.length - 1)))); return d; };
 // matières : 0 écailles · 1 or · 2 ivoire · 3 œil · 4 gueule · 5 ventre clair
 function headTop(P) {
   const p = [abs(P[0]), P[1], P[2]]; let d = ell(p, [0, 0.22, -0.4], [0.74, 0.6, 0.85]);
@@ -47,7 +47,7 @@ function headJaw(P) { // pivote autour de (0, -0.25, -0.2)
   return [d, m];
 }
 /** Fonction de distance → triangles (« surface nets »). */
-function nets(f, lo, hi, n) {
+export function nets(f, lo, hi, n) {
   const s = (hi[0] - lo[0]) / n, N = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / s) + 1), g = new Float32Array(N[0] * N[1] * N[2]), id = (x, y, z) => x + N[0] * (y + N[1] * z);
   for (let z = 0; z < N[2]; z++) for (let y = 0; y < N[1]; y++) for (let x = 0; x < N[0]; x++) g[id(x, y, z)] = f([lo[0] + x * s, lo[1] + y * s, lo[2] + z * s])[0];
   const vi = new Int32Array(g.length).fill(-1), pos = [], nor = [], mat = [], idx = [];
@@ -99,7 +99,7 @@ const CVS = `#version 300 es
 in vec2 q;uniform mat4 vp;uniform vec3 c,R,Up;uniform float s,a0;out vec2 U;void main(){float k=cos(a0),z=sin(a0);vec2 r=vec2(q.x*k-q.y*z,q.x*z+q.y*k);U=q;gl_Position=vp*vec4(c+(R*r.x+Up*r.y*.72)*s,1.);}`;
 const CFS = `#version 300 es
 precision highp float;in vec2 U;uniform sampler2D tx;uniform vec3 col,lit;uniform float al;out vec4 o;void main(){vec4 k=texture(tx,U*.5+.5);float a=k.a*al;o=vec4(mix(col,lit,clamp(k.r*1.15+U.y*.3,0.,1.))*a,a);}`;
-const M4 = {
+export const M4 = {
   mul: (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; },
   persp: (f, asp, n, fr) => { const k = 1 / Math.tan(f / 2); return new Float32Array([k / asp, 0, 0, 0, 0, k, 0, 0, 0, 0, (fr + n) / (n - fr), -1, 0, 0, (2 * fr * n) / (n - fr), 0]); },
   look: (e, c, roll = 0) => { const z = V.norm(V.sub(e, c)), x = V.norm(V.cross([sin(roll), cos(roll), 0], z)), y = V.cross(z, x); return [new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -V.dot(x, e), -V.dot(y, e), -V.dot(z, e), 1]), x, y]; },
@@ -107,7 +107,7 @@ const M4 = {
   id: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
 };
 /** Tube le long d'une suite de points, avec ses repères. mat(angle) choisit la matière. */
-function tube(out, pts, rad, sides, matOf, uk = 1, uv0 = 0) {
+export function tube(out, pts, rad, sides, matOf, uk = 1, uv0 = 0) {
   const base = out.pos.length / 3; let len = uv0;
   for (let i = 0; i < pts.length; i++) {
     const { p, x, y } = pts[i], r = rad(i / (pts.length - 1)); if (i) len += hypot(...V.sub(p, pts[i - 1].p));
@@ -115,8 +115,8 @@ function tube(out, pts, rad, sides, matOf, uk = 1, uv0 = 0) {
   }
   for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < sides; k++) { const a = base + i * (sides + 1) + k, b = a + sides + 1; out.idx.push(a, b, a + 1, a + 1, b, b + 1); }
 }
-const frames = (P, up) => P.map((p, i) => { const z = V.norm(V.sub(P[min(i + 1, P.length - 1)], P[max(i - 1, 0)])), y0 = typeof up === 'function' ? up(i) : up, x = V.norm(V.cross(y0, z)), y = V.cross(z, x); return { p, x, y, z }; });
-const fresh = () => ({ pos: [], nor: [], uv: [], mat: [], idx: [] });
+export const frames = (P, up) => P.map((p, i) => { const z = V.norm(V.sub(P[min(i + 1, P.length - 1)], P[max(i - 1, 0)])), y0 = typeof up === 'function' ? up(i) : up, x = V.norm(V.cross(y0, z)), y = V.cross(z, x); return { p, x, y, z }; });
+export const fresh = () => ({ pos: [], nor: [], uv: [], mat: [], idx: [] });
 
 export class Dragon {
   static T = { boom: 11.6, end: 16.5 };
