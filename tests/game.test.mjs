@@ -291,6 +291,10 @@ test('les Nombres : secrets, réveillés par le Néant Absolu, sans doublon, pro
   assert.equal(new Set(g.s.numbers).size, 7); assert.equal(g.s.inv.filter((x) => parseId(x.id).tier === MAX_TIER).length, 7, 'jamais deux fois le même avant de les avoir tous');
   assert.ok(k > 1500 && k < 20000, `environ 7 000 générations (${k})`); assert.ok(g.s.runBest < MAX_TIER, 'un Nombre ne permet pas de renaître');
   assert.ok(g.s.inv.filter((x) => parseId(x.id).tier === MAX_TIER).every((x) => x.f), 'favoris tout de suite');
+  // une renaissance ne change rien : toujours éveillés, toujours la même chance, rien de perdu
+  const rate = (births) => { const x = game(5); x.s.found[17] = 1; for (let i = 0; i < births; i++) { x.forceTier = 19; x.generate(); x.rebirth(); } assert.ok(x.numbersAwake()); const all = x.s.numbers; let n = 0; for (let i = 0; i < 30000; i++) { x.s.numbers = []; if (x.generate().some((y) => y.px.num)) n++; } x.s.numbers = all; return n; };
+  const a0 = rate(0), a9 = rate(9); for (const v of [a0, a9]) assert.ok(v > 15 && v < 48, `environ 30 pour 30 000 (${v})`);
+  const keep = game(6); keep.s.numbers = [legendId(NUMBERS[0])]; keep.forceTier = 19; keep.generate(); keep.rebirth(); assert.deepEqual(keep.s.numbers, [legendId(NUMBERS[0])]);
   assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).numbers, g.s.numbers);
   // ancienne sauvegarde : les Nombres étaient au niveau de ONE
   const old = JSON.parse(JSON.stringify(g.s).replaceAll('"p20-', '"p14-')); delete old.eco; old.credits = 1e20; old.pick = 37; const b = validateSave(old);
