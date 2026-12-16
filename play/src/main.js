@@ -517,7 +517,8 @@ function stageEffects(res) {
     fx.burst({ x, y, n: Math.round((14 + r.tier * 30) * big), colors: [...pal, pc, '#fff'], speed: [1.5, (3.5 + r.tier * 1.5) * big], size: [2, 4 + r.tier * 0.4], shape: r.tier >= 2 ? 'star' : 'sq', glow: r.tier >= 2 });
     if (i === 0 && r.tier >= 1) { fx.shatter({ x, y, cells: cellsOf(r.id, 60 + Math.min(100, r.tier * 14)), size: (c?.width || 160) * 0.66, power: 2.5 + r.tier * 0.6 }).wave({ x, y, color: col, r1: 130 + r.tier * 26, cell: 10 }); }
     if (r.tier >= 1) fx.ring({ x, y, color: col, r1: (90 + r.tier * 40) * big, width: 3 + r.tier * 2 });
-    if (r.tier === 2) fx.flash({ color: col, alpha: 0.18 });
+    if (r.tier === 1) fx.wave({ x, y, color: '#fff', r1: 110, cell: 8, delay: 0.1 });
+    if (r.tier === 2) fx.flash({ color: col, alpha: 0.18 }).vortex({ x, y, colors: [col, '#fff'], r: 130, n: 50, arms: 2, size: 5, life: 1.1 });
     if (r.tier >= 3) {
       fx.flash({ color: col, alpha: 0.35 }).shake(9);
       for (let k = 0; k < 4; k++) fx.bolt({ x1: x + (Math.random() - 0.5) * 300, y1: 0, x2: x, y2: y, color: col, delay: k * 0.07 });
@@ -721,9 +722,9 @@ function reveal(r, hold = 0, speed = 1) {
     at += t >= 15 ? 900 : Math.max(150, 420 - steps.length * 22);
   });
   if (isAnom) st.timers.push(later(() => { fx.glitch({ life: 0.6 }); label.textContent = 'ERR0R…'; }, at - 100));
-  if (r.tier >= 8) { // grande mise en scène 3D derrière la montée des raretés
-    const cv = document.createElement('canvas'); cv.className = 'ritual'; $('#reveal').prepend(cv); $('#reveal').classList.add('cine');
-    const o = orb.getBoundingClientRect(), petit = genesOf(r.id).legend?.n === 2;
+  if (r.tier >= 3) { // grande mise en scène 3D derrière la montée des raretés
+    const cv = document.createElement('canvas'); cv.className = 'ritual'; $('#reveal').prepend(cv); $('#reveal').classList.add('rit'); if (r.tier >= 8) $('#reveal').classList.add('cine');
+    const o = orb.getBoundingClientRect(), petit = r.tier === 18 && genesOf(r.id).legend?.n === 2;
     ritual = new Ritual(cv, { tier: r.tier, colors: TIER_PALETTES[r.tier], petit, charge: ((at + 720) * sp) / 1000, focus: (o.top + o.height / 2) / innerHeight });
   }
   st.timers.push(later(() => { // le pixel se construit case par case, puis explose
@@ -749,50 +750,32 @@ function burstReveal(r, box) {
     <div class="odds-l">${r.fused ? 'Né d\'une fusion' : tier >= 1 ? `1 chance sur ${fmt(R.odds)}` : ''}</div>
     <div class="hint-wrap"><div class="hold-bar"><i style="animation-duration:${st.hold}ms"></i></div><div class="muted small hint">${st.hold > 500 ? 'Savoure le moment…' : 'Touchez pour continuer'}</div></div>`;
   if (st.hold > 500) setTimeout(() => { const hEl = box.querySelector('.hint'); if (hEl) hEl.textContent = 'Touchez pour continuer'; box.querySelector('.hint-wrap')?.classList.add('ready'); }, st.hold);
-  box.querySelector('.px-holder').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 260, { animate: true, bare: tier >= 8 }));
+  box.querySelector('.px-holder').append(pixelCanvas(it(r.id, { effect: r.effect || 'none', anomaly: r.anomaly || '' }), 260, { animate: true, bare: tier >= 3 }));
   sfx.boom(tier); setTimeout(() => sfx.reveal(Math.max(tier, 3)), 120);
   fx.flash({ color: '#fff', alpha: 0.85, life: 0.5 });
-  if (tier < 8) for (let k = 0; k < 3 + Math.max(0, tier - 3); k++) fx.ring({ color: k % 2 ? '#fff' : col, r1: 260 + k * 120, width: 14, life: 0.9, delay: k * 0.09 });
+  if (tier < 3) for (let k = 0; k < 3 + Math.max(0, tier - 3); k++) fx.ring({ color: k % 2 ? '#fff' : col, r1: 260 + k * 120, width: 14, life: 0.9, delay: k * 0.09 });
   fx.burst({ n: 90 + Math.min(10, tier) * 22, colors: [...(isAnom ? [col] : TIER_PALETTES[tier]), '#fff', px.color], speed: [3, 11 + tier], size: [2, 6], shape: 'star', glow: true, life: [0.8, 1.8] });
   const cells = cellsOf(r.id);
   fx.shatter({ cells, size: 260, power: 6 + Math.min(8, tier) }).wave({ color: col, r1: 340 + tier * 30, cell: 16 }).wave({ color: '#fff', r1: 240 + tier * 20, cell: 10, delay: 0.12 });
   signature(tier, fx, isAnom ? [col, '#fff'] : TIER_PALETTES[tier], col);
-  if (tier < 8) fx.rays({ color: col, n: 12 + tier * 2, len: 900, life: 3.5 + tier * 0.4, spin: 0.35, rainbow: tier === 5 || tier === 7 });
+  if (tier < 3) fx.rays({ color: col, n: 12 + tier * 2, len: 900, life: 3.5 + tier * 0.4, spin: 0.35, rainbow: tier === 5 || tier === 7 });
   fx.shake(6 + tier * 2.5);
   if (r.anomaly) { fx.glitch({ life: 1.2 }); fx.glitch({ life: 0.8, delay: 0.7 }); }
-  if (tier === 3) for (let k = 0; k < 6; k++) fx.bolt({ x1: Math.random() * fx.W, y1: 0, color: col, delay: k * 0.08 });
-  if (tier === 4) { fx.rain({ dur: 3, rate: 70, colors: ['#ffd84a', '#ffb020', '#fff3b0'], size: [4, 7], shape: 'coin' }); fx.fireworks({ dur: 2.5, every: 0.5, colors: ['#ffd84a', '#ff9a3d', '#fff3b0'] }); }
-  if (tier === 5) {
-    fx.flash({ color: '#ff4a8d', alpha: 0.5, life: 0.6, delay: 0.25 });
-    fx.fireworks({ dur: 4, every: 0.35, colors: () => `hsl(${Math.random() * 360},100%,65%)` });
-    fx.rain({ dur: 3.5, rate: 90, colors: ['#ff4a8d', '#ffc94a', '#4aa8ff', '#5ee08a', '#b45cff'], size: [3, 6] });
-    for (let k = 0; k < 8; k++) fx.bolt({ x1: Math.random() * fx.W, y1: 0, color: `hsl(${k * 45},100%,70%)`, delay: 0.1 + k * 0.12 });
-  }
-  if (tier === 6) {
-    fx.flash({ color: '#fff8dc', alpha: 1, life: 1.2 });
-    for (let k = 0; k < 6; k++) fx.ring({ color: '#fff3b0', r1: 180 + k * 40, width: 5, life: 1.4, delay: 0.4 + k * 0.25 });
-    fx.rain({ dur: 5, rate: 40, colors: ['#ffffff', '#fff3b0', '#ffe28a'], size: [3, 5], up: true, shape: 'feather', sway: 2 });
-    fx.fireworks({ dur: 4, every: 0.5, colors: ['#fff3b0', '#ffffff', '#ffd84a'] });
-  }
+  if (tier === 4) fx.rain({ dur: 2.5, rate: 45, colors: ['#ffd84a', '#ffb020', '#fff3b0'], size: [4, 7], shape: 'coin' });
+  if (tier === 5) fx.rain({ dur: 3, rate: 40, colors: TIER_PALETTES[5], size: [3, 6], sway: 2 });
+  if (tier === 6) fx.rain({ dur: 4, rate: 26, colors: ['#ffffff', '#fff3b0', '#ffe28a'], size: [3, 5], up: true, shape: 'feather', sway: 2 });
   if (tier >= 8) fx.shake(24 + (tier - 8) * 3);
   if (tier >= 15) absoluteFx(tier, fx, box);
-  if (tier === 7) {
-    fx.warp({ dur: 4.5, rate: 160 });
-    fx.glitch({ life: 1 }); fx.flash({ color: '#7cf7ff', alpha: 0.8, life: 0.8, delay: 0.3 });
-    fx.fireworks({ dur: 6, every: 0.3, colors: ['#7cf7ff', '#b45cff', '#ffffff', '#ff4d8d'] });
-    for (let k = 0; k < 10; k++) fx.ring({ color: k % 2 ? '#7cf7ff' : '#b45cff', r1: 600, width: 6, life: 1.2, delay: 0.2 + k * 0.3 });
-    fx.shake(30);
-  }
 }
 /** L'effet signature de chaque rareté jusqu'à Transcendant (au-dessus : le rituel, render/ritual.js). */
 function signature(tier, fx, pal, col) {
   const all = TIER_COLORS;
   switch (tier) {
-    case 3: fx.vortex({ colors: pal, r: 260, n: 110, life: 2 }); break;
-    case 4: fx.nova({ color: col }).comets({ dur: 2, rate: 4, colors: pal }); break;
-    case 5: for (let k = 0; k < 3; k++) fx.wave({ color: pal[k % pal.length], r1: 520, cell: 18, delay: 0.25 + k * 0.22 }); fx.vortex({ colors: pal, r: 320, life: 2.4 }); break;
-    case 6: fx.beam({ color: col, width: 170, life: 2.2 }); for (const d of [-1, 1]) fx.beam({ x: fx.cx + d * fx.W * 0.28, color: col, width: 60, life: 1.8, delay: 0.25 }); break;
-    case 7: fx.vortex({ colors: all.slice(1, 8), r: 420, n: 200, arms: 7, life: 3.5 }).comets({ dur: 3, rate: 6, colors: pal }); break;
+    case 3: fx.vortex({ colors: pal, r: 240, n: 80, life: 1.6 }); break;
+    case 4: fx.nova({ color: col }).comets({ dur: 1.6, rate: 3, colors: pal }); break;
+    case 5: for (let k = 0; k < 3; k++) fx.wave({ color: pal[k % pal.length], r1: 480, cell: 18, delay: 0.2 + k * 0.2 }); break;
+    case 6: for (let k = 0; k < 3; k++) fx.ring({ color: pal[k], r1: 420, width: 5, life: 1.3, delay: k * 0.25 }); break;
+    case 7: all.slice(1, 8).forEach((c, k) => fx.wave({ color: c, r1: 520, cell: 16, delay: 0.1 + k * 0.1 })); fx.comets({ dur: 2, rate: 4, colors: pal }); break;
   }
 }
 /** Les cinq raretés absolues : chacune a sa mise en scène. */

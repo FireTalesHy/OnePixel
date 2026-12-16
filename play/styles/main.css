@@ -838,9 +838,9 @@ html.dark #modal { background: rgba(4, 3, 10, .86); }
 @keyframes cine { from { height: 50vh; } }
 #reveal { color: #fff; } #reveal :is(.odds-l, .hint) { color: #ffffffb0; } #reveal .pname { text-shadow: 0 2px 6px #000a; }
 #reveal canvas.ritual { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#reveal.cine :is(.pname, .odds-l, .hint-wrap) { background: #05040cb8; border-radius: 14px; padding: 3px 14px; }
-#reveal.cine .px-holder::before { opacity: .28; }
-#reveal.cine .hint { margin-top: 4px; }
+#reveal.rit :is(.pname, .odds-l, .hint-wrap) { background: #05040cb8; border-radius: 14px; padding: 3px 14px; }
+#reveal.rit .px-holder::before { opacity: .28; }
+#reveal.rit .hint { margin-top: 4px; }
 
 /* ---------- REBIRTH ---------- */
 .rb-hero { position: relative; overflow: hidden; text-align: center; padding: 26px 16px 20px; margin-bottom: 16px; color: #fff; border: 0 !important; background: radial-gradient(120% 90% at 50% 0%, #ff6a2b, #b3122e 45%, #2a0512 100%) !important; box-shadow: 0 20px 50px -20px #b3122e !important; }

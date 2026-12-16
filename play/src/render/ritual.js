@@ -40,9 +40,21 @@ const FIG = {
   // ω minuscule : le premier nombre après l'infini. Une barre par nombre, de plus en plus serrées, et ça recommence : ω, ω·2, ω·3…
   ordinaux: () => { const out = []; for (let k = 0; k < 7; k++) for (let n = 0; n < 15; n++) { const q = k + 1 - 1 / (n + 1), a = q * TAU - 1.2, r = 1.12 * pow(0.74, q), h = (0.85 * pow(0.8, k)) / pow(n + 1, 0.62); out.push([[r * cos(a), k * 0.1, r * sin(a)], [r * cos(a), k * 0.1 + h, r * sin(a)]]); } return out; },
   calabi: () => [],
+  // versions légères
+  eclair: () => Array.from({ length: 5 }, (_, k) => { const a = (k * TAU) / 5; let x = cos(a) * 0.95, z = sin(a) * 0.95; return line(9, (s) => [x * (1 - s) + (s && s < 1 ? rnd(-0.12, 0.12) : 0), s * 0.75 + (s && s < 1 ? rnd(-0.1, 0.1) : 0), z * (1 - s) + (s && s < 1 ? rnd(-0.12, 0.12) : 0)]); }),
+  soleil: () => [line(160, (s) => { const a = s * TAU, r = 0.7 + 0.22 * cos(a * 12); return [r * cos(a), 0.04, r * sin(a)]; })],
+  rose: () => [line(240, (s) => { const a = s * TAU, r = 1.05 * abs(cos(2.5 * a)); return [r * cos(a), 0.1 + r * 0.45, r * sin(a)]; }), line(160, (s) => { const a = s * TAU + 0.6, r = 0.6 * abs(cos(2.5 * a)); return [r * cos(a), 0.3 + r * 0.7, r * sin(a)]; })],
+  aureole: () => [0.95, 0.75, 0.55].map((R, k) => line(60, (s) => [R * cos(s * TAU), 0.3 + k * 0.32, R * sin(s * TAU)])),
+  prisme: () => Array.from({ length: 7 }, (_, k) => line(50, (s) => { const a = (k * TAU) / 7 + s * 4.4, r = 1.1 * (1 - s * 0.75); return [r * cos(a), s * 1.5, r * sin(a)]; })),
 };
 /** Par rareté : formule, explication courte, chiffres gravés sur le cercle, figure, nombre de branches du sceau. */
 const THEMES = {
+  // avant Céleste : mêmes ingrédients, mais moins, et de plus en plus. seals : étages du sceau, puis quantités de chaque élément
+  3: { ring: '◆ ◇ ', fig: 'eclair', n: 5, lite: { seals: 1, beams: 0, ribs: 2, rocks: 0, floors: 0, cracks: 1, motes: 16, power: 0.45 } },
+  4: { ring: '★ ✦ ', fig: 'soleil', n: 6, lite: { seals: 2, beams: 4, ribs: 2, rocks: 5, floors: 0, cracks: 0, motes: 22, power: 0.55 } },
+  5: { ring: '❖ ✧ ', fig: 'rose', n: 5, lite: { seals: 2, beams: 3, ribs: 4, rocks: 7, floors: 0, cracks: 1, motes: 26, power: 0.62 } },
+  6: { ring: '✚ ✦ ', fig: 'aureole', n: 8, lite: { seals: 2, beams: 7, ribs: 3, rocks: 0, floors: 0, cracks: 0, motes: 34, power: 0.72 } },
+  7: { ring: '● ○ ◐ ◑ ', fig: 'prisme', n: 7, lite: { seals: 3, beams: 7, ribs: 6, rocks: 12, floors: 4, cracks: 0, motes: 34, power: 0.8 } },
   8: { f: 'r = e^{cos θ} − 2 cos 4θ', sub: 'la courbe du papillon', ring: 'r = e^cosθ − 2cos4θ + sin⁵(θ/12) ✦ ', fig: 'papillon', n: 6 },
   9: { f: 'T² = a³', sub: 'la loi des planètes, de Kepler', ring: 'T² = a³ ★ 0,24 ★ 0,62 ★ 1 ★ 1,88 ★ 11,86 ★ 29,46 ★ ', fig: 'orbites', n: 7 },
   10: { f: 'r = a·e^{bθ}', sub: 'la spirale des galaxies', ring: 'r = a·e^(bθ) ✹ φ = 1,6180339887 ✹ ', fig: 'galaxie', n: 8 },
@@ -121,16 +133,16 @@ export class Ritual {
     Object.assign(this, { cv: canvas, ctx: canvas.getContext('2d'), tier, pal, charge, focus, t: 0, boom: -1, raf: 0, scale: 1, slow: 0 });
     this.reborn = rebirth;
     this.th = rebirth ? REBORN : tier === 18 ? (petit ? PETIT : GRAND) : THEMES[tier];
-    this.dark = tier === 17;
+    this.dark = tier === 17; const L = (this.lite = this.th.lite || null);
     this.seal = seals(pal, this.th); this.sky = heavens(pal, this.dark); this.fig = FIG[this.th.fig]();
     this.beam = pal.slice(0, 3).map(pillar); this.star = pal.slice(0, 3).map(sparkle); this.halo = glow(pal[0]);
     this.crack = cracks(); this.b1 = board(1); this.b2 = board(1);
-    const big = 7 + (tier - 8) * 0.5;
+    const big = L ? 5 + (tier > 5 ? 2 : 0) : 7 + (tier - 8) * 0.5;
     this.crown = Array.from({ length: floor(big) }, (_, k) => ({ a: (k * TAU) / floor(big), s: k % 2 ? 0.72 : 1, c: pal[k % pal.length] }));
-    this.rocks = Array.from({ length: 26 }, (_, k) => ({ a: k * 2.4, r: rnd(0.75, 1.15), s: rnd(0.1, 0.3), d: rnd(0, 0.5), c: pal[k % pal.length] }));
-    this.motes = Array.from({ length: 46 }, () => ({ a: rnd(0, TAU), r: rnd(0.15, 1.3), h: random(), v: rnd(0.12, 0.4), s: rnd(0.4, 1.2), k: floor(rnd(0, 3)) }));
+    this.rocks = Array.from({ length: L ? L.rocks : 26 }, (_, k) => ({ a: k * 2.4, r: rnd(0.75, 1.15), s: rnd(0.1, 0.3), d: rnd(0, 0.5), c: pal[k % pal.length] }));
+    this.motes = Array.from({ length: L ? L.motes : 46 }, () => ({ a: rnd(0, TAU), r: rnd(0.15, 1.3), h: random(), v: rnd(0.12, 0.4), s: rnd(0.4, 1.2), k: floor(rnd(0, 3)) }));
     this.shards = [];
-    this.ribs = Array.from({ length: min(9, 4 + floor((tier - 8) / 2)) }, (_, k) => ({ ph: rnd(0, TAU), v: rnd(1.5, 2.8) * (k % 4 === 3 ? -1 : 1), r: rnd(0.45, 1.05), h: rnd(0.1, 1.5), w: rnd(0.5, 1), tl: rnd(-0.35, 0.35), c: pal[k % pal.length] }));
+    this.ribs = Array.from({ length: L ? L.ribs : min(9, 4 + floor((tier - 8) / 2)) }, (_, k) => ({ ph: rnd(0, TAU), v: rnd(1.5, 2.8) * (k % 4 === 3 ? -1 : 1), r: rnd(0.45, 1.05), h: rnd(0.1, 1.5), w: rnd(0.5, 1), tl: rnd(-0.35, 0.35), c: pal[k % pal.length] }));
     const loop = (now) => { const dt = min(0.05, (now - this.last) / 1000); this.last = now; this.frame(dt); this.raf = canvas.isConnected ? requestAnimationFrame(loop) : 0; };
     this.last = performance.now(); this.raf = requestAnimationFrame(loop);
   }
@@ -139,7 +151,7 @@ export class Ritual {
   burst() {
     if (this.boom >= 0) return;
     this.t = max(this.t, this.charge); this.boom = 0;
-    for (let k = 0; k < 44; k++) { const a = rnd(0, TAU), v = rnd(0.8, 2.6); this.shards.push({ x: 0, y: 0.7, z: 0, vx: cos(a) * v, vy: rnd(-0.4, 2.2), vz: sin(a) * v, s: rnd(0.05, 0.17), c: this.pal[k % this.pal.length], r: rnd(0, TAU) }); }
+    for (let k = 0; k < (this.lite ? 10 + this.tier * 3 : 44); k++) { const a = rnd(0, TAU), v = rnd(0.8, 2.6); this.shards.push({ x: 0, y: 0.7, z: 0, vx: cos(a) * v, vy: rnd(-0.4, 2.2), vz: sin(a) * v, s: rnd(0.05, 0.17), c: this.pal[k % this.pal.length], r: rnd(0, TAU) }); }
   }
   size() {
     const w = this.cv.clientWidth || 1, h = this.cv.clientHeight || 1, q = this.scale * min(1.25, devicePixelRatio || 1) * min(1, 900 / max(w, h) + 0.15);
@@ -172,7 +184,7 @@ export class Ritual {
     this.slow = this.slow * 0.92 + dt * 0.08; // l'appareil peine : on dessine moins fin
     if (this.t > 0.6 && this.slow > 1 / 32 && this.scale > 0.55) { this.scale -= 0.1; this.slow = 1 / 60; }
     this.size(); this.t += dt; if (this.boom >= 0) this.boom += dt;
-    const { ctx, W, H, t, pal } = this, p = clamp(t / this.charge), b = this.boom, after = b >= 0 ? b : 0, on = b >= 0, hit = on ? exp(-after * 3.2) : 0;
+    const { ctx, W, H, t, pal } = this, p = clamp(t / this.charge), b = this.boom, after = b >= 0 ? b : 0, on = b >= 0, hit = (on ? exp(-after * 3.2) : 0) * (this.lite?.power || 1), lite = this.lite;
     const pitch = 1.35 - 0.98 * soft(p * 1.15) + (on ? 0.05 * sin(after * 0.6) : 0), yaw = t * 0.42 + p * p * 1.4 + (on ? (1 - exp(-after * 1.5)) * 1.6 : 0);
     this.sp = sin(pitch); this.cp = cos(pitch); this.cy = cos(yaw); this.sy = sin(yaw);
     const shake = (p > 0.75 && !on ? (p - 0.75) * 0.03 : 0) + hit * 0.035;
@@ -184,6 +196,7 @@ export class Ritual {
 
     // 1. le sceau se trace au sol, étage par étage
     this.seal.forEach((im, i) => {
+      if (lite && i >= lite.seals) return;
       const k = soft((p - [0, 0.14, 0.26][i]) / 0.34); if (!k) return;
       ctx.save(); ctx.translate(this.ox, this.oy); ctx.scale(1, this.sp); ctx.rotate(yaw * [1, -1.3, 1.9][i] * 0.6 + i);
       if (k < 1) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, K * 1.4, 0, k * TAU); ctx.closePath(); ctx.clip(); }
@@ -191,9 +204,9 @@ export class Ritual {
     });
     // 2. fissures
     const ck = on ? 1 : soft((p - 0.55) / 0.45);
-    if (ck > 0) for (const d of [0, 1, 2]) this.neon(pal[d % pal.length], (2.6 - d * 0.8) * u, on ? 0.35 + 0.65 * hit : 0.8, () => { for (const c of this.crack) if (c.d === d) this.path(c.p, 0, ck); });
+    if (ck > 0 && (!lite || lite.cracks)) for (const d of [0, 1, 2]) this.neon(pal[d % pal.length], (2.6 - d * 0.8) * u, on ? 0.35 + 0.65 * hit : 0.8, () => { for (const c of this.crack) if (c.d === d) this.path(c.p, 0, ck); });
     // 3. piliers de lumière
-    const beams = 9; for (let k = 0; k < beams; k++) {
+    const beams = lite ? lite.beams : 9; for (let k = 0; k < beams; k++) {
       const g = soft((p - 0.3 - (k / beams) * 0.35) / 0.15) * (on ? 0.55 + 0.45 * hit : 1); if (!g) continue;
       const a = (k / beams) * TAU + t * 0.25, r = 1.18 - 0.5 * (on ? 1 : pow(p, 3)), [X, Y] = this.at(cos(a) * r, 0, sin(a) * r), w = (k % 3 ? 7 : 15) * u * (0.8 + 0.2 * sin(t * 9 + k)), h = K * (k % 3 ? 1.5 : 3.4) * ease(g);
       ctx.globalAlpha = g * 0.75; ctx.drawImage(this.beam[k % 3], X - w, Y - h, w * 2, h);
@@ -219,7 +232,7 @@ export class Ritual {
       }
     }
     // 6. la tour d'anneaux
-    const floors = 9; for (let k = 0; k < floors; k++) {
+    const floors = lite ? lite.floors : 9; for (let k = 0; k < floors; k++) {
       const g = on ? ease((after - k * 0.06) / 0.3) : soft((p - 0.7 - k * 0.02) / 0.2) * 0.35; if (!g) continue;
       this.hoop(0.12 + k * 0.17, (0.4 + 0.07 * sin(t * 2.4 + k * 1.1) + (k % 2) * 0.05) * g, 1.8 * u, pal[k % pal.length], (on ? 0.34 + 0.6 * hit : 0.5) * g);
     }
@@ -236,7 +249,7 @@ export class Ritual {
     // 11. éclats projetés
     for (const s of this.shards) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 1.5 * dt; const al = clamp(1.6 - after * 0.9); if (al > 0 && s.y > -0.6) this.crystal(s.x, s.y, s.z, s.s, s.c, s.r + after * 5, al); }
     // 12. les chiffres tournent autour de la tour
-    const nk = soft((p - 0.45) / 0.3); if (nk > 0) {
+    const nk = soft((p - 0.45) / 0.3); if (nk > 0 && !lite) {
       const tx = [...this.th.ring], n = 34; ctx.font = `700 ${floor(15 * u)}px Georgia, serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
       for (let k = 0; k < n; k++) { const a = -(k / n) * TAU * 1.0 + t * 0.5, [X, Y] = this.at(cos(a) * 1.02, 0.35 + (k / n) * 0.85, sin(a) * 1.02); ctx.globalAlpha = nk * (this.dz > 0 ? 0.95 : 0.25) * (on ? 0.8 : 1); ctx.fillText(tx[k % tx.length], X, Y); }
     }
@@ -249,7 +262,7 @@ export class Ritual {
     g1.globalCompositeOperation = g2.globalCompositeOperation = 'copy'; g1.drawImage(this.cv, 0, 0, this.b1.width, this.b1.height); g2.drawImage(this.b1, 0, 0, this.b2.width, this.b2.height);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.4; ctx.drawImage(this.b1, 0, 0, W, H); ctx.globalAlpha = 0.5; ctx.drawImage(this.b2, 0, 0, W, H);
     // la formule s'écrit
-    const sk = soft((p - 0.5) / 0.4); if (sk > 0) {
+    const sk = soft((p - 0.5) / 0.4); if (sk > 0 && !lite) {
       const chars = [...this.th.f.replace(/\^\{([^}]*)\}/g, (_, e) => [...e].map((c) => `\u0001${c}`).join(''))], sign = []; // ^{…} : en exposant
       for (let i = 0; i < chars.length; i++) sign.push(chars[i] === '\u0001' ? [chars[++i], 1] : [chars[i], 0]);
       const fs = min(W * 0.078, H * 0.045) * (sign.length > 18 ? 0.78 : 1), font = (up) => `italic 700 ${up ? fs * 0.64 : fs}px Georgia, "Times New Roman", serif`;
@@ -284,6 +297,15 @@ export class Ritual {
     const { ctx, pal, K } = this, n = pal.length;
     const flat = (x, y, dx, dy, s, c, a) => { const X = this.ox + x * K, Y = this.oy - y * K * this.cp; ctx.save(); ctx.translate(X - this.ox, Y - this.oy); this.crystal(0, 0, 0, s, c, Math.atan2(dx, dy), a); ctx.restore(); }; // cristal face à la caméra
     switch (this.reborn ? 8 : this.tier) { // renaissance : des ailes de phénix
+      case 3: for (let k = 0; k < 5; k++) { // la foudre frappe le pixel, encore et encore
+        if (sin(t * 9 + k * 2.1) < 0.35) continue; let X = this.ox + sin(k * 9 + floor(t * 7)) * K * 1.3, Y = 0; const X1 = this.ox, Y1 = this.oy - 0.6 * K; const pts = [[X, Y]]; for (let i = 1; i < 8; i++) pts.push([X + ((X1 - X) * i) / 8 + rnd(-0.1, 0.1) * K, (Y1 * i) / 8]); pts.push([X1, Y1]);
+        this.neon(pal[k % n], 2.2 * u, g * 0.8, () => pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)))); } break;
+      case 4: { const X = this.ox, Y = this.oy - 0.85 * K * this.cp; // un soleil d'or se lève derrière
+        this.neon(pal[0], 2.4 * u, g, () => { for (let k = 0; k < 24; k++) { const a = (k * TAU) / 24 + t * 0.25, q = k % 2 ? 1.12 : 1.4; ctx.moveTo(X + cos(a) * K * 0.92 * g, Y + sin(a) * K * 0.92 * g); ctx.lineTo(X + cos(a) * K * q * g, Y + sin(a) * K * q * g); } }); this.neon(pal[1], 3 * u, g, () => ctx.arc(X, Y, K * 0.86 * g, 0, TAU)); this.ring(this.crown, t * 0.4, 1.75, 0.5, 0.24, g); break; }
+      case 5: for (let k = 0; k < 15; k++) { const a = (k * TAU) / 5 + floor(k / 5) * 0.42 + t * 0.12, q = [1.15, 0.9, 0.62][floor(k / 5)] * g, beat = 1 + 0.06 * sin(t * 5); flat(sin(a) * q * 0.82 * beat, 0.85 + cos(a) * q * 0.82 * beat, sin(a), cos(a), 0.36 * g, pal[k % n], g * 0.9); } break; // une rose de cristal qui bat
+      case 6: for (let k = 0; k < 3; k++) this.hoop(1.72 + k * 0.1 + 0.03 * sin(t * 2), (0.62 + k * 0.16) * g, (3.6 - k) * u, pal[k % n], g * (1 - k * 0.25)); // une triple auréole, et des plumes de lumière
+        for (let k = 0; k < 10; k++) { const s = (t * 0.16 + k / 10) % 1, a = k * 2.4 + t * 0.4; this.crystal(cos(a) * 0.95, 2 - s * 2, sin(a) * 0.95, 0.15 * g, '#ffffff', 0.5 * sin(t * 2 + k), sin(s * PI) * g); } break;
+      case 7: for (let k = 0; k < 7; k++) { const a = t * 0.5 + (k * PI) / 7, X = this.ox, Y = this.oy - 0.85 * K * this.cp; this.neon(`hsl(${k * 51},100%,62%)`, 2 * u, g * 0.75, () => ctx.ellipse(X, Y, 1.3 * K * g, 0.42 * K * g, a, 0, TAU)); } this.ring(this.crown, t * 0.5, 1.72, 0.7, 0.3, g); break; // sept orbites, sept couleurs
       case 8: { const beat = 0.12 * sin(t * 2.6); for (const side of [-1, 1]) for (let row = 0; row < 2; row++) for (let k = 0; k < 8; k++) { const a = 0.15 + k * 0.2 + beat * (1 + k * 0.1), L = (0.45 + 0.75 * sin(0.5 + k * 0.28)) * g * (row ? 0.65 : 1); flat(side * (0.3 + sin(a) * L * 0.75), 0.85 + cos(a) * L * 0.85, side * sin(a), cos(a), (row ? 0.3 : 0.46) * g, pal[(k + row) % n], g * 0.95); } break; } // deux ailes
       case 9: [[0.62, 0.09], [0.86, 0.13], [1.12, 0.17], [1.36, 0.12], [1.55, 0.2]].forEach(([R, q], k) => { // un système solaire penché
         const w = 0.9 / pow(R, 1.5), a = t * w * 2 + k * 1.9, tilt = 0.32 * (k % 2 ? 1 : -1), P = (b) => [cos(b) * R * g, 1.0 + sin(b) * R * tilt, sin(b) * R * g];
