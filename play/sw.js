@@ -1,5 +1,5 @@
 // Cache hors ligne : le jeu se lance sans réseau (le classement attend la reconnexion).
-const CACHE = 'onepixel-play-v20';
+const CACHE = 'onepixel-play-v21';
 const FILMS = 'onepixel-films-2'; // vidéos des animations : gardées d'une version à l'autre
 const FILES = ['./', 'index.html', 'styles/main.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/main.js', 'src/audio.js', 'src/online.js', 'src/account.js', 'src/core/game.js', 'src/render/pixelArt.js', 'src/render/fx.js',

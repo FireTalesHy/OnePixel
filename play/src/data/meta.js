@@ -3,43 +3,24 @@ import { bigNum } from './rarities.js';
 /** Chaque pioche multiplie la chance de tous les tirages. On les achète dans l'ordre. */
 export const PICKAXES = [
   { name: 'Pioche en bois', mult: 1, cost: 0, col: ['#a8743a', '#d9a35f', '#6b4520'] },
-  { name: 'Pioche en pierre', mult: 1.5, cost: 27, col: ['#8d939e', '#c2c7d0', '#555b66'] },
-  { name: 'Pioche en cuivre', mult: 2.5, cost: 260, col: ['#d9824a', '#ffc09a', '#8a4421'] },
-  { name: 'Pioche en fer', mult: 3.5, cost: 800, col: ['#c9d1dc', '#f4f7fb', '#7d8794'] },
-  { name: 'Pioche en or', mult: 6, cost: 1500, col: ['#ffc928', '#fff28a', '#c07a00'] },
-  { name: 'Pioche en diamant', mult: 10, cost: 3700, col: ['#4de8ff', '#c8fbff', '#1590b8'] },
-  { name: 'Pioche en émeraude', mult: 18, cost: 5500, col: ['#2fe07a', '#a6ffc8', '#0d8a45'] },
-  { name: 'Pioche en rubis', mult: 32, cost: 7000, col: ['#ff2e4d', '#ff9aa8', '#9a0018'] },
-  { name: 'Pioche en saphir', mult: 60, cost: 12000, col: ['#2f6bff', '#a8c0ff', '#0b2a9a'] },
-  { name: 'Pioche en améthyste', mult: 120, cost: 27000, col: ['#b45cff', '#e7c4ff', '#6a1cc0'] },
-  { name: 'Pioche en obsidienne', mult: 240, cost: 60000, col: ['#3a2a5c', '#8a6bd0', '#150c26'], glow: '#3a2a5c' },
-  { name: 'Pioche néon', mult: 500, cost: 120000, col: ['#ff3df2', '#ffb3f9', '#8a00a0'], glow: '#ff3df2' },
-  { name: 'Pioche plasma', mult: 1100, cost: 240000, col: ['#ff8a1f', '#fff2a0', '#c02a00'], glow: '#ff8a1f' },
-  { name: 'Pioche cristal stellaire', mult: 2400, cost: 600000, col: ['#bff8ff', '#ffffff', '#5ac8e8'], glow: '#bff8ff' },
-  { name: 'Pioche météorite', mult: 5500, cost: 1.3e6, col: ['#7a5a48', '#ffb070', '#3a2418'], glow: '#7a5a48' },
-  { name: 'Pioche cosmique', mult: 13000, cost: 2.9e6, col: ['#4d6bff', '#b8c6ff', '#1a1f7a'], glow: '#4d6bff', stars: true },
-  { name: 'Pioche nébuleuse', mult: 33000, cost: 6.5e6, col: ['#d14dff', '#ffb8f0', '#4a1a7a'], glow: '#d14dff', stars: true },
-  { name: 'Pioche pulsar', mult: 85000, cost: 1.8e7, col: ['#7cf7ff', '#ffffff', '#2a6aff'], glow: '#7cf7ff', stars: true },
-  { name: 'Pioche quasar', mult: 230000, cost: 4.3e7, col: ['#fff35c', '#ffffff', '#ff6a00'], glow: '#fff35c', stars: true },
-  { name: 'Pioche supernova', mult: 650000, cost: 1.2e8, col: ['#ff6a2b', '#fff0a0', '#a3120a'], glow: '#ff6a2b', stars: true },
-  { name: 'Pioche trou noir', mult: 1.8e6, cost: 3.4e8, col: ['#16121f', '#7a6aaa', '#000000'], glow: '#b48cff', stars: true },
-  { name: 'Pioche du Néant', mult: 5.5e6, cost: 1e9, col: ['#0b0714', '#5a4a7a', '#000000'], glow: '#b48cff', stars: true },
-  { name: 'Pioche temporelle', mult: 1.6e7, cost: 2.6e9, col: ['#ffd23f', '#fff8d0', '#5a7a9a'], glow: '#ffd23f', stars: true },
-  { name: 'Pioche dimensionnelle', mult: 5e7, cost: 7e9, col: ['#2bffd5', '#e8fffb', '#5a2aff'], glow: '#2bffd5', stars: true },
-  { name: 'Pioche céleste', mult: 1.7e8, cost: 2.2e10, col: ['#c9f4ff', '#ffffff', '#6fd3ff'], glow: '#c9f4ff', stars: true },
-  { name: 'Pioche astrale', mult: 6e8, cost: 6.5e10, col: ['#4d5bff', '#b9c2ff', '#1b1f6e'], glow: '#4d5bff', stars: true },
-  { name: 'Pioche primordiale', mult: 2e9, cost: 2.1e11, col: ['#a3120a', '#ffd08a', '#200000'], glow: '#a3120a', stars: true },
-  { name: 'Pioche éternelle', mult: 7.5e9, cost: 7e11, col: ['#ffffff', '#ffe08a', '#9aa3b8'], glow: '#ffffff', stars: true, rainbow: true },
-  { name: 'Pioche infinie', mult: 2.8e10, cost: 2.5e12, col: ['#2bffd5', '#ffffff', '#000000'], glow: '#2bffd5', stars: true, rainbow: true },
-  { name: 'Pioche ONE', mult: 1.1e11, cost: 8.5e12, col: ['#ffffff', '#ffffff', '#000000'], glow: '#ffffff', stars: true, rainbow: true },
-  { name: 'Pioche paradoxale', mult: 4.4e11, cost: 3.1e13, col: ['#00e5a0', '#ffffff', '#ff2e63'], glow: '#00e5a0', stars: true, rainbow: false },
-  { name: 'Pioche multiverselle', mult: 1.8e12, cost: 1e14, col: ['#ff8a3d', '#fff35c', '#4d5bff'], glow: '#ff8a3d', stars: true, rainbow: false },
-  { name: 'Pioche du Vide', mult: 8e12, cost: 4.1e14, col: ['#2a0a4a', '#9a6bff', '#000000'], glow: '#9a6bff', stars: true, rainbow: false },
-  { name: 'Pioche quantique', mult: 3.5e13, cost: 1.4e15, col: ['#4dd8ff', '#ffffff', '#6a00ff'], glow: '#4dd8ff', stars: true, rainbow: true },
-  { name: 'Pioche oméga', mult: 1.6e14, cost: 6e15, col: ['#ffd23f', '#ffffff', '#ff9500'], glow: '#ffd23f', stars: true, rainbow: false },
-  { name: 'Pioche singularité', mult: 8e14, cost: 2.4e16, col: ['#000000', '#ffffff', '#000000'], glow: '#9a6bff', stars: true, rainbow: false },
-  { name: 'Pioche de la Création', mult: 3.9e15, cost: 1.2e17, col: ['#ffffff', '#fff8d0', '#ffd23f'], glow: '#ffffff', stars: true, rainbow: true },
-  { name: 'Pioche AU-DELÀ', mult: 2e16, cost: 4.5e17, col: ['#ffffff', '#ffffff', '#000000'], glow: '#ffffff', stars: true, rainbow: true },
+  { name: 'Pioche en pierre', mult: 1.5, cost: 75, col: ['#8d939e', '#c2c7d0', '#555b66'] },
+  { name: 'Pioche en cuivre', mult: 2.5, cost: 380, col: ['#d9824a', '#ffc09a', '#8a4421'] },
+  { name: 'Pioche en fer', mult: 4, cost: 2100, col: ['#c9d1dc', '#f4f7fb', '#7d8794'] },
+  { name: 'Pioche en or', mult: 6, cost: 3100, col: ['#ffc928', '#fff28a', '#c07a00'] },
+  { name: 'Pioche en diamant', mult: 10, cost: 4200, col: ['#4de8ff', '#c8fbff', '#1590b8'] },
+  { name: 'Pioche en émeraude', mult: 15, cost: 5500, col: ['#2fe07a', '#a6ffc8', '#0d8a45'] },
+  { name: 'Pioche en rubis', mult: 22, cost: 11000, col: ['#ff2e4d', '#ff9aa8', '#9a0018'] },
+  { name: 'Pioche en saphir', mult: 35, cost: 37000, col: ['#2f6bff', '#a8c0ff', '#0b2a9a'] },
+  { name: 'Pioche en améthyste', mult: 50, cost: 100000, col: ['#b45cff', '#e7c4ff', '#6a1cc0'] },
+  { name: 'Pioche en obsidienne', mult: 75, cost: 230000, col: ['#3a2a5c', '#8a6bd0', '#150c26'], glow: '#3a2a5c' },
+  { name: 'Pioche néon', mult: 120, cost: 700000, col: ['#ff3df2', '#ffb3f9', '#8a00a0'], glow: '#ff3df2' },
+  { name: 'Pioche plasma', mult: 180, cost: 1.6e6, col: ['#ff8a1f', '#fff2a0', '#c02a00'], glow: '#ff8a1f' },
+  { name: 'Pioche cristal stellaire', mult: 270, cost: 5e6, col: ['#bff8ff', '#ffffff', '#5ac8e8'], glow: '#bff8ff' },
+  { name: 'Pioche météorite', mult: 420, cost: 1.1e7, col: ['#7a5a48', '#ffb070', '#3a2418'], glow: '#7a5a48' },
+  { name: 'Pioche cosmique', mult: 620, cost: 2.3e7, col: ['#4d6bff', '#b8c6ff', '#1a1f7a'], glow: '#4d6bff', stars: true },
+  { name: 'Pioche nébuleuse', mult: 950, cost: 3.7e7, col: ['#d14dff', '#ffb8f0', '#4a1a7a'], glow: '#d14dff', stars: true },
+  { name: 'Pioche pulsar', mult: 1400, cost: 7.5e7, col: ['#7cf7ff', '#ffffff', '#2a6aff'], glow: '#7cf7ff', stars: true },
+  { name: 'Pioche quasar', mult: 2000, cost: 1.3e8, col: ['#fff35c', '#ffffff', '#ff6a00'], glow: '#fff35c', stars: true },
 ];
 /** Frappe : à chaque tirage, la pioche frappe plus ou moins fort (multiplicateur tiré au hasard). */
 export const STRIKES = [
@@ -68,7 +49,7 @@ export const multLabel = (m) => (m < 1e6 ? `×${m.toLocaleString('fr-FR')}` : `�
  * REBIRTH : quand on obtient la toute dernière rareté, on peut renaître. Pioche, crédits et pixels repartent de zéro,
  * mais chaque renaissance donne un bonus pour toujours, et des paliers débloquent des avantages en plus.
  */
-export const REBIRTH = { credits: 0.5, luck: 0.1, price: 0.35 }; // à chaque renaissance : +50 % de crédits, +10 % de chance, mais des pioches 35 % plus chères
+export const REBIRTH = { credits: 0.5, luck: 0.07, price: 0.35 }; // à chaque renaissance : +50 % de crédits, +7 % de chance, mais des pioches 35 % plus chères
 export const REBIRTH_PERKS = [
   { at: 1, icon: '🔥', title: 'Réincarné', desc: 'Aura de feu sur ton profil' },
   { at: 2, icon: '⛏️', title: 'Héritier', desc: 'Tu recommences avec la Pioche en or', pick: 4 },
@@ -82,11 +63,19 @@ export const REBIRTH_PERKS = [
   { at: 100, icon: '∞', title: 'AU-DELÀ', desc: 'Tous les bonus de renaissance comptent double', double: 2 },
 ];
 
+const pct = (x) => `${Math.round(x * 100)} %`;
+/** max: Infinity = on peut toujours l'améliorer. life : repart de zéro à chaque renaissance. */
 export const UPGRADES = [
-  { id: 'speed', name: 'Vitesse', icon: '⚡', max: 10, base: 40, growth: 1.6, desc: (l) => `Génération en ${(1.2 * Math.pow(0.88, l)).toFixed(2).replace('.', ',')} s` },
+  { id: 'sharp', name: 'Affûtage', icon: '🗡️', max: Infinity, base: 1500, growth: 1.32, life: true, desc: (l) => `Chance +${pct(0.02 * l)}, sans limite de niveau` },
+  { id: 'mine', name: 'Multiminage', icon: '⛏️', max: 4, base: 5000, growth: 12, life: true, desc: (l) => `${1 + l} pixel${l ? 's' : ''} à chaque génération` },
+  { id: 'speed', name: 'Vitesse', icon: '⚡', max: 10, base: 40, growth: 1.6, desc: (l) => `Génération en ${(1.5 * Math.pow(0.92, l)).toFixed(2).replace('.', ',')} s` },
+  { id: 'fortune', name: 'Fortune', icon: '💰', life: true, max: 20, base: 600, growth: 1.75, desc: (l) => `Crédits gagnés +${pct(0.15 * l)}` },
+  { id: 'lynx', name: 'Œil de lynx', icon: '🎯', life: true, max: 10, base: 900, growth: 2, desc: (l) => `Coups critiques ×${(1 + 0.4 * l).toFixed(1).replace('.', ',')} plus fréquents` },
+  { id: 'radar', name: 'Radar à chance', icon: '🌠', life: true, max: 10, base: 1200, growth: 2, desc: (l) => `Événements de chance +${pct(0.2 * l)} plus fréquents` },
   { id: 'auto', name: 'Auto-générateur', icon: '🤖', max: 1, base: 300, growth: 1, desc: (l) => (l ? 'Génère tout seul quand il est activé' : 'Débloque la génération automatique') },
+  { id: 'smelter', name: 'Fusionneuse', icon: '⚗️', max: 1, base: 40000, growth: 1, desc: (l) => (l ? 'Coffre plein : lance la Fusion express toute seule, avec les raretés cochées' : 'Fusionne toute seule quand le coffre est plein') },
   { id: 'magnet', name: 'Recycleur', icon: '♻️', max: 10, base: 120, growth: 1.7, desc: (l) => `Crédits du recyclage ×${(1 + 0.2 * l).toFixed(1).replace('.', ',')}` },
-  { id: 'storage', name: 'Coffre', icon: '🗄️', max: 8, base: 400, growth: 2.1, desc: (l) => `${200 + 100 * l} places dans la collection` },
+  { id: 'storage', name: 'Coffre', icon: '🗄️', max: 12, base: 400, growth: 2, desc: (l) => `${200 + 100 * l} places dans la collection` },
   { id: 'detector', name: 'Détecteur d\'anomalies', icon: '📡', max: 10, base: 500, growth: 1.8, desc: (l) => `Anomalies ×${(1 + 0.25 * l).toFixed(2).replace('.', ',')}` },
 ];
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -140,9 +129,9 @@ export const BADGES = [
   { id: 'pick3', icon: '⛏️', name: 'Chercheur d\'or', desc: 'Avoir la Pioche en or', test: (s) => s.pick >= 3 },
   { id: 'pick6', icon: '💎', name: 'Mineur de légende', desc: 'Avoir la Pioche en améthyste', test: (s) => s.pick >= 6 },
   { id: 'pick11', icon: '🌌', name: 'Mineur néon', desc: 'Avoir la Pioche néon', test: (s) => s.pick >= 11 },
-  { id: 'pick20', icon: '🕳️', name: 'Horizon des événements', desc: 'Avoir la Pioche trou noir', test: (s) => s.pick >= 20 },
-  { id: 'pick29', icon: '☝️', name: 'Pioche ONE', desc: 'Avoir la Pioche ONE', test: (s) => s.pick >= 29 },
-  { id: 'pick37', icon: '♾️', name: 'Au bout de la mine', desc: 'Avoir la Pioche AU-DELÀ', test: (s) => s.pick >= 37 },
+  { id: 'pick15', icon: '🕳️', name: 'Mineur cosmique', desc: 'Avoir la Pioche cosmique', test: (s) => s.pick >= 15 },
+  { id: 'pick18', icon: '♾️', name: 'Au bout de la mine', desc: 'Avoir la Pioche quasar', test: (s) => s.pick >= 18 },
+  { id: 'sharp50', icon: '🗡️', name: 'Lame parfaite', desc: 'Affûtage niveau 50', test: (s) => (s.upgrades.sharp || 0) >= 50 },
   { id: 'daily', icon: '📅', name: 'Pixel du jour', desc: 'Trouver un pixel du jour', test: (s) => s.counts.daily >= 1 },
   { id: 'daily7', icon: '🗓️', name: 'Toute la semaine', desc: '7 pixels du jour', test: (s) => s.counts.daily >= 7 },
   { id: 'hunt', icon: '🎯', name: 'Chasseur de couleurs', desc: 'Réussir une chasse aux couleurs', test: (s) => s.stats.hunts >= 1 },
@@ -160,4 +149,6 @@ export const HUNT_REWARD = { credits: 400 };
 export const FUSION_CHALLENGE_REWARD = { credits: 800 };
 /** Fusion : 4 pixels donnent toujours 1 pixel. Les 4 de la même rareté : rareté supérieure. Sinon : la meilleure rareté des 4. */
 export const FUSE_COUNT = 4;
+/** Pixels à réunir pour monter d'une rareté : 4, mais 3 Néant Absolu, 2 OMÉGA ou 2 AU-DELÀ suffisent. */
+export const fuseNeed = (tier) => (tier === 17 ? 3 : tier === 18 || tier === 19 ? 2 : FUSE_COUNT);
 export const COMMUNITY_GOAL = 1000000; // générations par semaine, tous joueurs confondus

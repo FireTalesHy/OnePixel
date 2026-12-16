@@ -52,7 +52,7 @@ function makeName(rng, tier, hue) {
 }
 
 // ---------- silhouette ----------
-const GRID = [10, 10, 12, 12, 14, 14, 16, 16, 16, 18, 18, 20, 20, 22, 24, 24, 26, 26, 28, 30];
+const GRID = [10, 10, 12, 12, 14, 14, 16, 16, 16, 18, 18, 20, 20, 22, 24, 24, 26, 26, 28, 30, 30];
 function makeMask(rng, G, tierRaw) {
   const tier = Math.min(tierRaw, 8);
   const c = (G - 1) / 2, m = new Uint8Array(G * G);
@@ -188,7 +188,7 @@ export function genes(tier, seed, hue) {
   const layers = makeLayers(rng, tier);
   let pal = makePalette(rng, tier, baseHue);
   const legend = LEGEND_BY_KEY.get(key) || null;
-  const num = NUMBER_BY_KEY.get(key) || null, form = num ? numberForm(num.key) : formOf(tier, seed, legend); // raretés absolues : silhouette choisie, même fabrication
+  const num = NUMBER_BY_KEY.get(key) || (tier === MAX_TIER ? NUMBERS[seed % NUMBERS.length] : null), form = num ? numberForm(num.key) : formOf(tier, seed, legend); // raretés absolues : silhouette choisie, même fabrication
   if (form) { G = form.G; mask = form.mask; if (form.pal) pal = form.pal; }
   const name = num ? num.name : legend ? legend.name : makeName(rng, tier, baseHue);
   const animated = layers.some((L) => L.sp) || tier >= 7;

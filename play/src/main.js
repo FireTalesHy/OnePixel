@@ -1,6 +1,6 @@
-import { RARITIES, RARITY_BY_ID, oddsLabel, gradAt, bigNum, MAX_TIER } from './data/rarities.js';
+import { RARITIES, RARITY_BY_ID, oddsLabel, gradAt, bigNum, MAX_TIER, REBIRTH_TIER } from './data/rarities.js';
 import { EFFECTS, EFFECT_BY_ID, ANOMALIES, ANOMALY_BY_ID, DAILY_CHANCE } from './data/extras.js';
-import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, PICKAXES, multLabel, EVENT_CHECK_SECS, HOLD_MS, REBIRTH_PERKS } from './data/meta.js';
+import { UPGRADES, upgradeCost, BADGES, HUNT_GROUPS, HUNT_GOAL, FUSE_COUNT, fuseNeed, PICKAXES, multLabel, EVENT_CHECK_SECS, HOLD_MS, REBIRTH_PERKS } from './data/meta.js';
 import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, NUMBERS, legendId } from './core/game.js';
 import { LEGEND_MIN_TIER, NUMBER_RATE } from './data/legends.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed } from './core/procgen.js';
@@ -60,8 +60,7 @@ function rbx(text, rid, cls = '') {
   return `<div class="rbx ${cls}" data-r="${rid}">${L.map((c, i) => `<span class="rl" style="--i:${i};color:${gradAt(rid, n > 1 ? i / (n - 1) : 0.5)}" data-c="${c === ' ' ? '\u00a0' : esc(c)}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</div>`;
 }
 const titleSize = (tier) => Math.round(Math.min(78, 30 + tier * 3.2));
-/** Cote affichée d'un pixel : un Nombre est 42 fois plus rare qu'un ONE (1 sur 6, puis 7 nombres). */
-const oddsOfPx = (px) => RARITY_BY_ID[px.rarity].odds * (px.num ? NUMBER_RATE * NUMBERS.length : 1);
+const oddsOfPx = (px) => RARITY_BY_ID[px.rarity].odds;
 const nameOf = (id, anomaly) => (anomaly === 'unreadable' ? scramble(genesOf(id).name) : genesOf(id).name);
 
 // ---------- interface commune ----------
@@ -332,7 +331,7 @@ function viewGen() {
   const el = h(`<div class="gen2">
     <section class="stage hero-gen">
       <canvas class="stage-fx"></canvas>
-      <div class="world-line"><span class="tag">♾️ Pixels infinis · 1 tirage à la fois</span><span class="luckbadge" id="luckbadge"></span></div>
+      <div class="world-line"><span class="tag">♾️ Pixels infinis${game.perRoll() > 1 ? ` · ⛏️ ×${game.perRoll()}` : ''}</span><span class="luckbadge" id="luckbadge"></span></div>
       <div class="eventbar" id="eventbar"></div>
       <div class="big" id="big" style="--big:${BIG()}px"></div>
       <div class="luck-eq" id="luck-eq"></div>
@@ -391,9 +390,9 @@ function applyCalm() {
 const warmFilms = () => {
   if (calm() && !S.settings.animOn?.length) return;
   const top = Math.min(MAX_TIER, Math.max(S.runBest, 3) + 2), from = perf.lite ? 3 : 15, L = [];
-  for (let t = top; t >= from; t--) L.push(String(t), ...(t === 18 ? ['18b'] : []));
-  if (top >= 14) L.push(...NUMBERS.map((n) => n.key));
-  if (top >= MAX_TIER && perf.lite) L.push('rebirth');
+  for (let t = Math.min(REBIRTH_TIER, top); t >= from; t--) L.push(String(t), ...(t === 18 ? ['18b'] : []));
+  if (top >= 18) L.push(...NUMBERS.map((n) => n.key));
+  if (top >= REBIRTH_TIER && perf.lite) L.push('rebirth');
   preloadFilms(L);
 };
 setTimeout(warmFilms, 1500);
@@ -589,6 +588,7 @@ function doGenerate() {
   pressFx();
   const res = game.generate();
   lastResults = res;
+  if (res.smelted?.length) { const b = res.smelted.reduce((a, x) => (x.tier > a.tier ? x : a)); toast(`⚗️ Fusionneuse : ${fmt(res.smelted.length)} fusions, au mieux ${rarityTag(b.rarity)}`); if (b.tier >= 15 || b.isNew) { b.fused = true; res.prize = b; } }
   const top = res.reduce((a, b) => (b.tier > a.tier || (b.anomaly && !a.anomaly) ? b : a), res[0]);
   header(); comboUI();
   const btn = $('#btn-gen');
@@ -605,14 +605,15 @@ function doGenerate() {
     const big = calm() ? animOn(top.tier) : !cut && (top.tier >= 4 || top.newAnomaly || (top.tier === 3 && top.isNew)) && (top.isNew || top.newAnomaly || sp > 0.3);
     // pause une fois l'animation finie : la même pour toutes les raretés
     const hold = big ? HOLD_MS * holdScale : 0;
-    if (big) setTimeout(() => reveal(top, hold, sp), top.tier >= 4 ? 250 : 120);
+    const prize = res.prize && opens(res.prize.tier) && (!big || res.prize.tier > top.tier) ? res.prize : null;
+    if (prize) { onRevealClose = null; setTimeout(() => reveal(prize, HOLD_MS * holdScale, 1), 250); } else if (big) setTimeout(() => reveal(top, hold, sp), top.tier >= 4 ? 250 : 120);
     setTimeout(() => {
       busy = false;
       const b = $('#btn-gen'); if (b) { b.disabled = false; b.classList.remove('holding'); }
       if ($('#reveal').hidden) tellReady();
       const gs = $('.rb-goal'); if (gs) { const n = h(goalStrip()); if (gs.outerHTML !== n.outerHTML) { n.onclick = gs.onclick; gs.replaceWith(n); } }
       if (tab === 'gen') { const hh = $('#history'); if (hh) fillHistory(hh); const d = $('#daily'); const k = JSON.stringify([S.daily, S.dailyFound.length]); if (d && d.key !== k) { d.key = k; d.replaceChildren(...dailyCards()); } }
-      if (!big) scheduleAuto();
+      if (!big && !prize) scheduleAuto();
     }, Math.max(hold, cool - (performance.now() - t0)));
   });
 }
@@ -893,7 +894,7 @@ function viewCol() {
   const el = h(`<section>
     <div class="row"><div class="grow"><h2>Collection</h2><p class="muted">${S.inv.length} / ${cap} places · ${fmt(S.stats.gens)} pixels générés depuis le début</p><div class="bar" style="max-width:420px;margin-top:6px"><i style="width:${(S.inv.length / cap) * 100}%"></i></div></div>
       <div class="row"><button class="btn primary" id="xp0">⚡ Fusion express</button><button class="btn" id="rc0">♻ Recycler les Communs</button><button class="btn" id="rc1">♻ … et Peu communs</button></div></div>
-    <section class="panel numbers"><div class="row"><b class="grow">🔢 Les Nombres</b><span class="muted small">${S.numbers.length} / ${NUMBERS.length}</span></div><p class="muted small">Même niveau que ONE, mais encore plus rares : quand un ONE apparaît, il a 1 chance sur ${NUMBER_RATE} d'être l'un d'eux. Touche un Nombre trouvé pour revoir son animation.</p><div class="num-grid" id="nums"></div></section>
+    <section class="panel numbers"><div class="row"><b class="grow">🔢 Les Nombres</b><span class="muted small">${S.numbers.length} / ${NUMBERS.length}</span></div><p class="muted small">La rareté au-dessus d'AU-DELÀ. ${game.numbersAwake() ? `<b>Les Nombres sont réveillés : 1 génération sur ${NUMBER_RATE} t'en donne un nouveau !</b>` : `Dès que tu obtiens AU-DELÀ, 1 génération sur ${NUMBER_RATE} t'en donne un que tu n'as pas encore.`} Touche un Nombre trouvé pour revoir son animation.</p><div class="num-grid" id="nums"></div></section>
     <details class="panel pantheon" id="pantheon" ${S.legends.length ? 'open' : ''}><summary><b>📜 Les ${LEGENDS.length} légendes</b> <span class="muted small">· ${S.legends.length} / ${LEGENDS.length} découvertes · une pyramide : 1 AU-DELÀ, 2 OMÉGA, 3 Néant Absolu, 5 Multivers… jusqu'aux 233 Célestes</span></summary><div class="pgrid" id="pgrid"></div></details>
     <div class="filters" id="rf"></div>
     <div class="row small muted" style="margin:-4px 0 12px"><span>Trier :</span><select id="sort"><option value="rare">Les plus rares</option><option value="new">Les plus récents</option><option value="fav">Favoris d'abord</option></select><span>· ★ = favori (jamais recyclé)</span></div>
@@ -907,11 +908,10 @@ function viewCol() {
     if (ok) c.onclick = () => { if (busy || !$('#reveal').hidden) return; reveal({ id, tier: n.tier, rarity: RARITIES[n.tier].id, effect: 'none', anomaly: '', isNew: false, replay: true }); };
     ng.append(c);
   }
-  const isNum = (x) => !!genesOf(x.id).num, nums = new Set(S.inv.filter((x) => tierOf(x.id) === 14 && isNum(x)).map((x) => x.u));
   const rf = el.querySelector('#rf'), all = Array(RARITIES.length).fill(0);
-  for (const x of S.inv) if (!nums.has(x.u)) all[tierOf(x.id)]++;
-  for (const r of [{ id: 'all', name: 'Toutes' }, ...(nums.size ? [{ id: 'num', name: '🔢 Nombres' }] : []), ...[...RARITIES].reverse()]) {
-    const k = r.id === 'all' ? S.inv.length : r.id === 'num' ? nums.size : all[RARITIES.indexOf(r)];
+  for (const x of S.inv) all[tierOf(x.id)]++;
+  for (const r of [{ id: 'all', name: 'Toutes' }, ...[...RARITIES].reverse()]) {
+    const k = r.id === 'all' ? S.inv.length : all[RARITIES.indexOf(r)];
     const b = h(`<button class="${colState.rarity === r.id ? 'on' : ''}" ${RARITY_BY_ID[r.id] ? `data-r="${r.id}"` : ''}>${RARITY_BY_ID[r.id] ? `<span class="rtxt">${r.name}</span>` : r.name} <small>${k}</small></button>`);
     b.onclick = () => { colState.rarity = r.id; colState.n = 0; render(); };
     rf.append(b);
@@ -928,7 +928,7 @@ function viewCol() {
   const buildPantheon = () => {
     if (pg.childElementCount) return;
     const have = new Set(S.legends);
-    for (let t = MAX_TIER; t >= LEGEND_MIN_TIER; t--) {
+    for (let t = REBIRTH_TIER; t >= LEGEND_MIN_TIER; t--) {
       const all = LEGENDS.filter((l) => l.tier === t), got = all.filter((l) => have.has(legendId(l))), rid = RARITIES[t].id;
       const row = h(`<div class="prow" data-r="${rid}"><div class="prow-head"><span class="rtxt">${RARITIES[t].name}</span> <small>${got.length} / ${all.length}</small></div><div class="prow-cards"></div></div>`);
       const cards = row.querySelector('.prow-cards');
@@ -947,7 +947,7 @@ function viewCol() {
   if (pan.open) buildPantheon();
   pan.addEventListener('toggle', () => { if (pan.open) buildPantheon(); });
   const grid = el.querySelector('#grid');
-  let list = S.inv.filter((x) => colState.rarity === 'all' || (colState.rarity === 'num' ? nums.has(x.u) : !nums.has(x.u) && RARITIES[tierOf(x.id)].id === colState.rarity));
+  let list = S.inv.filter((x) => colState.rarity === 'all' || RARITIES[tierOf(x.id)].id === colState.rarity);
   list = [...list].sort((a, b) => colState.sort === 'new' ? b.u - a.u : colState.sort === 'fav' ? (b.f - a.f) || (tierOf(b.id) - tierOf(a.id)) : (tierOf(b.id) - tierOf(a.id)) || (b.u - a.u));
   paged(grid, list, card, colState.n, (n) => { colState.n = n; });
   if (!list.length) grid.append(h('<div class="empty">Rien ici pour l\'instant. Va générer !</div>'));
@@ -1026,7 +1026,7 @@ function viewFuse() {
   const el = h(`<section class="lab">
     <div class="panel">
       <h2>Fusion</h2>
-      <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
+      <p class="muted small">Mets <b>${FUSE_COUNT} pixels</b> dans le creuset (3 Néant Absolu, 2 OMÉGA ou 2 AU-DELÀ suffisent) : ils fusionnent <b>toujours</b> en un pixel unique, qui hérite de leur couleur et de leur meilleur effet. ${FUSE_COUNT} pixels de la même rareté donnent la rareté <b>au-dessus</b> ; un mélange donne la meilleure rareté des ${FUSE_COUNT}. Les favoris sont protégés.</p>
       <div class="express panel">
         <div class="grow"><b>⚡ Fusion express</b><p class="small muted">Fusionne d'un coup, par groupes de ${FUSE_COUNT}, tous les pixels des raretés cochées (hors favoris et anomalies), en cascade.</p>
           <div class="express-tiers">${expressShown().map((t) => game.expressUnlocked(t)
@@ -1056,26 +1056,27 @@ function viewFuse() {
   if (!sugg.length) sg.append(h(`<p class="muted small">Aucune fusion proposée pour l'instant : il te faut ${FUSE_COUNT} pixels de la même rareté (hors favoris).</p>`));
   for (const x of sugg) {
     const from = RARITIES[x.tier], to = RARITIES[x.to];
-    const b = h(`<button class="sugg" data-r="${to.id}"><span class="sg-from">${FUSE_COUNT} × ${rarityTag(from.id)}</span><span class="sg-arrow">➜</span><span class="sg-to">${rarityTag(to.id)}</span><span class="small muted">${x.count} fusion${x.count > 1 ? 's' : ''} possible${x.count > 1 ? 's' : ''}</span></button>`);
+    const b = h(`<button class="sugg" data-r="${to.id}"><span class="sg-from">${fuseNeed(x.tier)} × ${rarityTag(from.id)}</span><span class="sg-arrow">➜</span><span class="sg-to">${rarityTag(to.id)}</span><span class="small muted">${x.count} fusion${x.count > 1 ? 's' : ''} possible${x.count > 1 ? 's' : ''}</span></button>`);
     b.onclick = () => { fuseSel = [...x.uids]; sfx.click(); drawSlots(); drawInv(); };
     sg.append(b);
   }
   const slots = el.querySelector('#slots'), inv = el.querySelector('#inv'), out = el.querySelector('#out');
   const drawSlots = () => {
     slots.innerHTML = '';
-    for (let i = 0; i < FUSE_COUNT; i++) {
+    const tierOfSel = fuseSel.map((u) => tierOf(game.item(u).id)), need = Game.need(tierOfSel), full = fuseSel.length === need && Math.max(...tierOfSel) < MAX_TIER;
+    for (let i = 0; i < Math.max(need, fuseSel.length); i++) {
       const x = fuseSel[i] && game.item(fuseSel[i]);
       const s2 = h(`<button class="slot ${x ? 'full' : ''}" ${x ? `data-r="${genesOf(x.id).rarity}"` : ''}>${x ? '' : '+'}</button>`);
       if (x) { s2.append(pixelCanvas(it(x.id, { anomaly: x.a }), 58)); s2.onclick = () => { fuseSel.splice(i, 1); drawSlots(); drawInv(); }; }
       slots.append(s2);
     }
     out.innerHTML = '';
-    if (fuseSel.length === FUSE_COUNT) {
+    if (full) {
       const tiers = fuseSel.map((u) => parseId(game.item(u).id).tier), t = Game.fuseTier(tiers), up = t > Math.max(...tiers);
       out.dataset.r = RARITIES[t].id;
-      out.append(h('<div class="out-ph">?</div>'), h(rarityTag(RARITIES[t].id)), h(`<span class="small ${up ? 'up' : 'muted'}">${up ? '⬆ Rareté supérieure !' : 'Meilleure rareté des 4'}</span>`));
-    } else { delete out.dataset.r; out.append(h('<div class="out-ph dim">?</div>'), h(`<span class="small muted">${FUSE_COUNT - fuseSel.length} à ajouter</span>`)); }
-    el.querySelector('#go').disabled = fuseSel.length !== FUSE_COUNT;
+      out.append(h('<div class="out-ph">?</div>'), h(rarityTag(RARITIES[t].id)), h(`<span class="small ${up ? 'up' : 'muted'}">${up ? '⬆ Rareté supérieure !' : 'Meilleure rareté du lot'}</span>`));
+    } else { delete out.dataset.r; out.append(h('<div class="out-ph dim">?</div>'), h(`<span class="small muted">${Math.max(0, need - fuseSel.length)} à ajouter</span>`)); }
+    el.querySelector('#go').disabled = !full;
   };
   const cards = new Map(); // numéro du pixel -> sa carte
   const mark = (x, c) => { const sel = fuseSel.includes(x.u); c.classList.toggle('sel', sel); c.classList.toggle('off', x.f || (fuseSel.length >= FUSE_COUNT && !sel)); };
@@ -1214,12 +1215,12 @@ function fuseAnim(parents, res, done) {
 // ATELIER
 // =====================================================================
 function viewShop() {
-  const el = h('<section><h2>Atelier</h2><p class="muted">Améliore ton générateur avec tes crédits ◆. Recycle les pixels dont tu ne veux plus pour en gagner.</p><div class="cards3" style="margin-top:14px"></div></section>');
+  const el = h('<section><h2>Atelier</h2><p class="muted">Améliore ton générateur avec tes crédits ◆. Recycle les pixels dont tu ne veux plus pour en gagner. Les améliorations marquées 🔥 repartent de zéro à chaque renaissance.</p><div class="cards3" style="margin-top:14px"></div></section>');
   const box = el.querySelector('.cards3');
   for (const u of UPGRADES) {
     const l = game.lvl(u.id), max = l >= u.max, cost = max ? 0 : upgradeCost(u, l);
-    const c = h(`<div class="panel upg"><div class="ico">${u.icon}</div><div class="grow"><b>${u.name}</b> <span class="muted small">niv. ${l} / ${u.max}</span>
-      <div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div>
+    const c = h(`<div class="panel upg"><div class="ico">${u.icon}</div><div class="grow"><b>${u.name}</b> <span class="muted small">niv. ${l}${u.max === Infinity ? ' · ∞' : ` / ${u.max}`}${u.life ? ' · 🔥' : ''}</span>
+      ${u.max === Infinity ? '' : `<div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div>`}
       <p class="small">${u.desc(l)}${max ? '' : `<br><span class="muted">Prochain : ${u.desc(l + 1)}</span>`}</p></div>
       <button class="btn ${max ? '' : 'primary'}" ${max || S.credits < cost ? 'disabled' : ''}>${max ? 'MAX' : `◆ ${fmt(cost)}`}</button></div>`);
     c.querySelector('button').onclick = () => { if (game.buy(u.id)) { sfx.buy(); toast(`${u.icon} ${u.name} niveau ${game.lvl(u.id)} !`); if (u.id === 'auto') S.auto = true; render(); } };
@@ -1237,10 +1238,10 @@ function viewShop() {
 const rbTitle = (n = S.rebirths) => REBIRTH_PERKS.filter((p) => n >= p.at).pop()?.title || 'Première vie';
 const times = (x) => `×${x.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`;
 /** Avancée vers la dernière rareté, dans cette vie. */
-const lifeProgress = () => Math.max(0, S.runBest) / MAX_TIER;
+const lifeProgress = () => Math.min(1, Math.max(0, S.runBest) / REBIRTH_TIER);
 function goalStrip() {
   const ok = game.canRebirth();
-  return `<button type="button" class="rb-goal ${ok ? 'ready' : ''}"><b>🔥 ${S.rebirths}</b><span class="grow"><span>${ok ? 'Tu peux renaître !' : `Objectif : ${RARITIES[MAX_TIER].name}`}</span><i class="rb-bar"><i style="width:${(lifeProgress() * 100).toFixed(1)}%"></i></i></span><span class="rb-go">${ok ? 'RENAÎTRE' : `${Math.max(0, S.runBest)} / ${MAX_TIER}`}</span></button>`;
+  return `<button type="button" class="rb-goal ${ok ? 'ready' : ''}"><b>🔥 ${S.rebirths}</b><span class="grow"><span>${ok ? 'Tu peux renaître !' : `Objectif : ${RARITIES[REBIRTH_TIER].name}`}</span><i class="rb-bar"><i style="width:${(lifeProgress() * 100).toFixed(1)}%"></i></i></span><span class="rb-go">${ok ? 'RENAÎTRE' : `${Math.max(0, S.runBest)} / ${REBIRTH_TIER}`}</span></button>`;
 }
 function rebirthHero() {
   const n = S.rebirths, ok = game.canRebirth(), next = REBIRTH_PERKS.find((p) => n < p.at), tier = REBIRTH_PERKS.filter((p) => n >= p.at).length;
@@ -1250,7 +1251,7 @@ function rebirthHero() {
     <div class="rb-num" style="--len:${String(n).length}">${n}</div>
     <div class="rb-title">${rbTitle()}</div>
     <div class="rb-bonus"><span>Crédits <b>${times(game.rebirthCredits())}</b></span><span>Chance <b>${times(game.rebirthLuck())}</b></span></div>
-    <div class="rb-track"><i class="rb-bar"><i style="width:${(lifeProgress() * 100).toFixed(1)}%"></i></i><p>${ok ? `<b>${RARITIES[MAX_TIER].name} obtenu !</b> Tu es prêt pour une nouvelle vie.` : `Obtiens ${rarityTag(RARITIES[MAX_TIER].id)} pour renaître. ${S.runBest >= 0 ? `Meilleure rareté de cette vie : ${rarityTag(RARITIES[S.runBest].id)}` : ''}`}</p></div>
+    <div class="rb-track"><i class="rb-bar"><i style="width:${(lifeProgress() * 100).toFixed(1)}%"></i></i><p>${ok ? `<b>${RARITIES[REBIRTH_TIER].name} obtenu !</b> Tu es prêt pour une nouvelle vie.` : `Obtiens ${rarityTag(RARITIES[REBIRTH_TIER].id)} pour renaître. ${S.runBest >= 0 ? `Meilleure rareté de cette vie : ${rarityTag(RARITIES[S.runBest].id)}` : ''}`}</p></div>
     <button class="btn primary rb-btn" ${ok ? '' : 'disabled'}>${ok ? `🔥 RENAÎTRE → ${n + 1}` : '🔒 RENAÎTRE'}</button>
     ${next ? `<p class="rb-next">Prochain palier à <b>${next.at}</b> : ${next.icon} ${next.desc}</p>` : ''}
     <details class="rb-perks"><summary>Tous les paliers</summary><div>${REBIRTH_PERKS.map((p) => `<div class="${n >= p.at ? 'got' : ''}"><b>${p.at}</b><span class="ico">${p.icon}</span><span><b>${p.title}</b><br>${p.desc}</span><i>${n >= p.at ? '✓' : '🔒'}</i></div>`).join('')}</div></details>
@@ -1263,8 +1264,8 @@ function askRebirth() {
   const n = S.rebirths + 1, perk = REBIRTH_PERKS.find((p) => p.at === n), fav = S.inv.filter((x) => x.f).length;
   const el = h(`<div class="rb-ask"><h2>🔥 Renaître ?</h2><p>Tu commences ta vie n° <b>${n + 1}</b>. C'est définitif.</p>
     <div class="rb-cols"><div><b>Tu gagnes pour toujours</b><ul><li>Crédits ${times(game.rebirthCredits())} → <b>${times(game.rebirthCredits(n))}</b></li><li>Chance ${times(game.rebirthLuck())} → <b>${times(game.rebirthLuck(n))}</b></li>${perk ? `<li>${perk.icon} ${perk.desc}</li>` : ''}</ul></div>
-    <div><b>Tu gardes</b><ul><li>Atelier, niveau et badges</li><li>Panthéon, Nombres, anomalies et vitrine</li><li>Tes ${fav} favoris, en souvenirs (plus fusionnables)</li></ul></div>
-    <div class="lose"><b>Tu perds</b><ul><li>Ta pioche et tes crédits</li><li>Les ${fmt(S.inv.length - fav)} autres pixels</li></ul></div></div>
+    <div><b>Tu gardes</b><ul><li>Niveau, badges et Atelier (sauf les améliorations 🔥)</li><li>Panthéon, Nombres, anomalies et vitrine</li><li>Tes ${fav} favoris, en souvenirs (plus fusionnables)</li></ul></div>
+    <div class="lose"><b>Tu perds</b><ul><li>Ta pioche, tes crédits et les améliorations 🔥</li><li>Les ${fmt(S.inv.length - fav)} autres pixels</li></ul></div></div>
     <p class="small muted">Les pioches coûteront un peu plus cher à chaque vie. Mets en favori les pixels que tu veux garder avant de renaître.</p>
     <div class="row" style="justify-content:center"><button class="btn" id="no">Pas encore</button><button class="btn primary" id="yes">🔥 RENAÎTRE</button></div></div>`);
   el.querySelector('#no').onclick = closeModal;
@@ -1287,7 +1288,7 @@ function rebirthShow(n = S.rebirths, after = null) {
   }
   const box = openOverlay('#ff6a2b'), fx = overlayFX, cv = document.createElement('canvas'), CHARGE = 3600;
   cv.className = 'ritual'; $('#reveal').prepend(cv); $('#reveal').classList.add('cine');
-  ritual = new Ritual(cv, { tier: MAX_TIER, rebirth: true, colors: ['#ff6a2b', '#ffd23f', '#ff2e63', '#ffffff'], charge: CHARGE / 1000, focus: 0.4 });
+  ritual = new Ritual(cv, { tier: REBIRTH_TIER, rebirth: true, colors: ['#ff6a2b', '#ffd23f', '#ff2e63', '#ffffff'], charge: CHARGE / 1000, focus: 0.4 });
   box.innerHTML = `<div class="rb-label big">REBIRTH</div><div class="rb-num huge" style="--len:${String(n - 1).length}">${n - 1}</div><div class="rb-after" hidden><div class="rb-title">${rbTitle(n)}</div><div class="rb-bonus"><span>Crédits <b>${times(game.rebirthCredits(n))}</b></span><span>Chance <b>${times(game.rebirthLuck(n))}</b></span></div>${perk ? `<p class="rb-next">${perk.icon} ${perk.desc}</p>` : ''}<div class="muted small hint">Touchez pour commencer ta nouvelle vie</div></div>`;
   const num = box.querySelector('.rb-num'), st = revealState = { phase: 'rebirth', timers: [], raf: 0 };
   onRevealClose = done; sfx.whoosh();
@@ -1522,7 +1523,7 @@ function animationMenu() {
   const add = (box, name, rid, fn) => { const b = h(`<button type="button" class="btn an-b">▶ <span class="${rid ? 'rtxt' : ''}" ${rid ? `data-r="${rid}"` : ''}>${name}</span></button>`); b.onclick = fn; el.querySelector(box).append(b); };
   const any = (l) => l[Math.floor(Math.random() * l.length)];
   for (const n of NUMBERS) add('#an-num', `${n.num} · ${esc(n.name)}`, '', () => play(legendId(n)));
-  for (let t = MAX_TIER; t >= 3; t--) {
+  for (let t = REBIRTH_TIER; t >= 3; t--) {
     const l = LEGENDS.filter((x) => x.tier === t);
     if (t === 18) l.forEach((x, i) => add('#an-rar', `OMÉGA ${i ? 'ω' : 'Ω'}`, 'omega', () => play(legendId(x)))); else add('#an-rar', RARITIES[t].name, RARITIES[t].id, () => play(l.length ? legendId(any(l)) : pixelId(t, randomSeed())));
   }

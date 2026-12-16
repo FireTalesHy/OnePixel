@@ -56,7 +56,7 @@ export const LEGEND_MIN_TIER = 8;
 export const LEGENDS = Object.entries(T).sort((a, b) => b[0] - a[0]).flatMap(([tier, list]) => list.map(([name, hue], i) => ({ tier: +tier, name, hue, seed: fnv(`legend:${name}`), n: i + 1 })));
 export const legendsOfTier = (tier) => LEGENDS.filter((l) => l.tier === tier);
 
-// ---------- LES NOMBRES : au même niveau que ONE, mais bien plus rares, dans une collection à part ----------
+// ---------- LES NOMBRES : la rareté au-dessus d'AU-DELÀ, dans une collection à part ----------
 /** key : nom du film (play/fx) · num : symbole */
 export const NUMBERS = [
   { key: 'sept', num: '7', name: 'Sept', hue: 250, desc: 'Le dragon des sept sphères' },
@@ -66,6 +66,6 @@ export const NUMBERS = [
   { key: 'imag', num: 'i', name: 'Imaginaire', hue: 310, desc: 'Le nombre dont le carré vaut −1' },
   { key: 'treize', num: '13', name: 'Treize', hue: 350, desc: 'Ne compte pas la dernière bougie' },
   { key: 'erreur', num: '404', name: 'Introuvable', hue: 265, desc: 'Ce nombre n\'existe pas' },
-].map((x) => ({ ...x, tier: 14, seed: fnv(`nombre:${x.key}`) }));
-/** Quand un ONE tombe, il a 1 chance sur 6 d'être un Nombre. */
-export const NUMBER_RATE = 6;
+].map((x) => ({ ...x, tier: 20, seed: fnv(`nombre:${x.key}`) }));
+/** Dès qu'on a AU-DELÀ dans cette vie : 1 génération sur 10 donne un Nombre qu'on n'a pas encore, jusqu'à les avoir tous. */
+export const NUMBER_RATE = 10;

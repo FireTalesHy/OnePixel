@@ -162,7 +162,7 @@ function tile(px, anomaly, t, hueShift, lit = '') {
   }
   const veil = lit ? veilOf(px) : null, ink = lit ? inkOf(lit) : null;
   const live = px.animated && t && tier !== 19;
-  const hueAnim = tier === 7 ? t * 60 : tier === 14 ? (px.num ? 0 : t * 120) : tier === 16 ? t * 20 : tier === 19 ? t * 60 : 0;
+  const hueAnim = tier === 7 ? t * 60 : tier === 14 ? t * 120 : tier === 16 ? t * 20 : tier === 19 ? t * 60 : 0;
   const corrupt = anomaly === 'corrupt' ? seeded(px.seed + Math.floor(t * 8)) : null;
   for (let y = 0, i = 0; y < G; y++) {
     for (let x = 0; x < G; x++, i++) {

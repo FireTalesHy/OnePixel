@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game, defaultSave, validateSave, weekKey, dayKey, xpNeed, comboMult, dailyPixelId, LEGENDS, legendId } from '../play/src/core/game.js';
 import { genes, genesOf, parseId, pixelId, colorOf } from '../play/src/core/procgen.js';
 import { RARITIES, MAX_TIER } from '../play/src/data/rarities.js';
-import { FUSE_COUNT, PICKAXES } from '../play/src/data/meta.js';
+import { FUSE_COUNT, PICKAXES, fuseNeed } from '../play/src/data/meta.js';
 
 const rng = (seed = 1) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const weekday = () => new Date(2026, 11, 15, 12);
@@ -102,15 +102,16 @@ test('fusions proposées : rareté la plus haute d\'abord', () => {
   assert.ok(g.canFuse(s[0].uids));
 });
 
-test('20 raretés : identifiants, pixels et chances jusqu\'à AU-DELÀ', () => {
-  assert.equal(RARITIES.length, 20); assert.equal(MAX_TIER, 19);
+test('21 raretés : identifiants, pixels et chances jusqu\'à AU-DELÀ', () => {
+  assert.equal(RARITIES.length, 21); assert.equal(MAX_TIER, 20);
   for (let t = 0; t <= MAX_TIER; t++) { const id = pixelId(t, 42); assert.equal(parseId(id).tier, t); assert.ok(genesOf(id).name.length > 2); }
   assert.equal(parseId('p25-abc'), null);
   for (let i = 1; i < RARITIES.length; i++) { assert.ok(RARITIES[i].odds > RARITIES[i - 1].odds); assert.ok(RARITIES[i].value > RARITIES[i - 1].value); }
   for (let i = 1; i < PICKAXES.length; i++) { assert.ok(PICKAXES[i].mult > PICKAXES[i - 1].mult); assert.ok(PICKAXES[i].cost > PICKAXES[i - 1].cost, PICKAXES[i].name); }
-  const g = game(9); g.s.pick = PICKAXES.length - 1; let top = 0;
+  const g = game(9); g.s.pick = PICKAXES.length - 1; let top = 0; assert.equal(PICKAXES.at(-1).name, 'Pioche quasar');
+  const at = (id) => RARITIES.find((x) => x.id === id).odds / g.luck(); assert.equal(at('void'), 1e5); assert.equal(at('omega'), 2e5); assert.equal(at('beyond'), 5e5); assert.ok(at('number') > at('beyond'));
   for (let i = 0; i < 2000; i++) top = Math.max(top, parseId(g.rollOne().id).tier);
-  assert.ok(top >= 11, `avec la dernière pioche on atteint les raretés extrêmes (${top})`);
+  assert.ok(top >= 9, `avec la dernière pioche on atteint les raretés extrêmes (${top})`);
 });
 
 test('pixel du jour : un par jour, rare, une fois compté', () => {
@@ -179,7 +180,7 @@ test('résumé public compatible avec le serveur', () => {
   assert.match(s.bestId, /^[a-z0-9_-]{3,48}$/);
   assert.equal(s.showcase.length, 10);
   assert.equal(weekKey(new Date(2026, 11, 15)), '2026-W51');
-  assert.equal(RARITIES.length, 20);
+  assert.equal(RARITIES.length, 21);
 });
 
 test('les légendes forment une pyramide (Fibonacci), fixes, nommées et toujours identiques', () => {
@@ -191,7 +192,7 @@ test('les légendes forment une pyramide (Fibonacci), fixes, nommées et toujour
   assert.ok(LEGENDS.some((l) => l.name === 'Orion' && l.tier === 9), 'les anciennes légendes gardent leur nom');
   for (let i = 1; i < LEGENDS.length; i++) assert.ok(LEGENDS[i].tier <= LEGENDS[i - 1].tier, 'du plus rare au moins rare');
   for (const l of LEGENDS) { const g = genesOf(legendId(l)); assert.equal(g.name, l.name); assert.equal(g.legend, l); }
-  const g = game(9); g.s.pick = 29; const got = new Set();
+  const g = game(9); g.s.pick = PICKAXES.length - 1; const got = new Set();
   for (let i = 0; i < 3000; i++) { const r = g.rollOne(); const p = parseId(r.id); if (p.tier >= 8) { assert.ok(genesOf(r.id).legend || genesOf(r.id).num, 'au-dessus de Transcendant : une légende'); got.add(r.id); } }
   assert.ok(got.size > 5);
   const r = g.add({ id: legendId(LEGENDS[20]), effect: 'none', anomaly: '' });
@@ -248,12 +249,14 @@ test('fusion express : une rareté se débloque dès qu\'on l\'a trouvée, et le
   for (const l of [[0], [0, 1], [0, 1, 2]]) { const c = new Game(validateSave(JSON.parse(JSON.stringify(g.s)))), n = c.expressCount(l); assert.ok(n > 0); assert.equal(c.fuseAll(l).count, n); }
 });
 
-test('fusion express : marche aussi au-dessus de Transcendant, jusqu\'à OMÉGA', () => {
-  for (const t of [8, 17, 18]) {
-    const g = game(11), id = LEGENDS.find((l) => l.tier === t), add = () => { for (let i = 0; i < 4; i++) g.s.inv.push({ u: ++g.s.uid, id: legendId(id), e: 'none', a: '', f: false }); };
+test('fusion : marche jusqu\'à AU-DELÀ, avec 3 Néant, 2 OMÉGA ou 2 AU-DELÀ', () => {
+  for (const t of [8, 17, 18, 19]) {
+    const need = fuseNeed(t); assert.equal(need, { 8: 4, 17: 3, 18: 2, 19: 2 }[t]);
+    const g = game(11), id = LEGENDS.find((l) => l.tier === t), add = () => { for (let i = 0; i < need; i++) g.s.inv.push({ u: ++g.s.uid, id: legendId(id), e: 'none', a: '', f: false }); };
     add();
     assert.ok(g.fuse(g.s.inv.map((x) => x.u)).ok); assert.ok(g.expressUnlocked(t));
     g.s.inv = []; add();
+    assert.equal(g.expressCount([t]), 1); assert.equal(g.suggestions()[0].tier, t);
     const r = g.fuseAll([t]);
     assert.equal(r.count, 1); assert.equal(r.best.tier, t + 1);
     assert.ok(validateSave(JSON.parse(JSON.stringify(g.s))).stats.fusedTiers.includes(t));
@@ -263,25 +266,38 @@ test('fusion express : marche aussi au-dessus de Transcendant, jusqu\'à OMÉGA'
 test('rebirth : possible avec la dernière rareté, remet la partie à zéro et garde les bonus pour toujours', () => {
   const g = game(5);
   assert.ok(!g.rebirth(), 'pas avant AU-DELÀ');
-  g.forceTier = MAX_TIER; g.generate(); g.forceTier = 2; g.generate(); g.forceTier = 2; g.generate();
-  g.s.inv[1].f = true; g.s.credits = 1e9; g.s.pick = 20; g.s.upgrades.speed = 4; const legends = g.s.legends.length;
+  g.forceTier = MAX_TIER - 1; g.generate(); g.forceTier = 2; g.generate(); g.forceTier = 2; g.generate();
+  g.s.inv[1].f = true; g.s.credits = 1e9; g.s.pick = 20; g.s.upgrades.speed = 4; g.s.upgrades.sharp = 9; g.s.upgrades.mine = 2; const legends = g.s.legends.length;
   assert.ok(g.canRebirth() && g.rebirth());
-  assert.equal(g.s.rebirths, 1); assert.equal(g.s.pick, 0); assert.equal(g.s.credits, 0); assert.equal(g.s.upgrades.speed, 4); assert.equal(g.s.legends.length, legends);
+  assert.equal(g.s.rebirths, 1); assert.equal(g.s.pick, 0); assert.equal(g.s.credits, 0); assert.equal(g.s.upgrades.speed, 4); assert.ok(!g.s.upgrades.sharp && !g.s.upgrades.mine, 'les améliorations de puissance repartent de zéro'); assert.equal(g.s.legends.length, legends);
   assert.ok(!g.canRebirth(), 'il faut retrouver la dernière rareté');
-  assert.equal(g.luck(), 1.1); assert.equal(g.rebirthCredits(), 1.5); assert.ok(g.pickCost(PICKAXES[1]) > PICKAXES[1].cost);
+  assert.equal(g.luck(), 1.07); assert.equal(g.rebirthCredits(), 1.5); assert.ok(g.pickCost(PICKAXES[1]) > PICKAXES[1].cost);
   // les favoris restent en souvenir, mais ne servent plus à fusionner ni à gagner des crédits
   assert.equal(g.s.inv.length, 1); const k = g.s.inv[0]; k.f = false; assert.equal(g.expressStock().reduce((a, b) => a + b, 0), 0); assert.equal(g.recycleValue(k), 0);
   const back = validateSave(JSON.parse(JSON.stringify(g.s))); assert.equal(back.rebirths, 1); assert.equal(back.runBest, -1); assert.equal(back.inv[0].k, 1);
-  g.forceTier = MAX_TIER; g.generate(); g.rebirth(); assert.equal(g.s.pick, 4, 'deuxième renaissance : Pioche en or');
+  g.forceTier = MAX_TIER - 1; g.generate(); g.rebirth(); assert.equal(g.s.pick, 4, 'deuxième renaissance : Pioche en or');
   // une partie d'avant les renaissances qui a déjà AU-DELÀ peut renaître tout de suite
   const old = JSON.parse(JSON.stringify(g.s)); delete old.runBest; delete old.rebirths; assert.ok(new Game(validateSave(old)).canRebirth());
 });
 
-test('les Nombres : niveau ONE, plus rares, protégés, gardés dans une collection à part', async () => {
+test('les Nombres : au-dessus d\'AU-DELÀ, réveillés par lui, sans doublon, protégés', async () => {
   const { NUMBERS } = await import('../play/src/core/game.js');
   assert.equal(NUMBERS.length, 7);
-  for (const n of NUMBERS) { const g = genesOf(legendId(n)); assert.equal(g.num, n); assert.equal(g.tier, 14); assert.equal(g.legend, null); assert.ok(g.mask.some((m) => m === 1) && g.mask.some((m) => m === 2)); }
-  const g = game(3); g.s.upgrades.storage = 8; let k = 0; for (let i = 0; i < 1200; i++) { g.forceTier = 14; if (genesOf(g.rollOne().id).num) k++; } assert.ok(k > 130 && k < 280, `environ 1 sur 6 (${k})`);
-  const r = g.add({ id: legendId(NUMBERS[0]), effect: 'none', anomaly: '' }); assert.ok(r.newNumber && r.isNew); assert.ok(g.s.inv.at(-1).f, 'favori tout de suite'); assert.ok(!g.add({ id: legendId(NUMBERS[0]), effect: 'none', anomaly: '' }).newNumber);
-  assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).numbers, g.s.numbers); assert.equal(g.s.legends.length, 0);
+  for (const n of NUMBERS) { const g = genesOf(legendId(n)); assert.equal(g.num, n); assert.equal(g.tier, MAX_TIER); assert.equal(g.legend, null); assert.ok(g.mask.some((m) => m === 1) && g.mask.some((m) => m === 2)); }
+  const g = game(3); assert.ok(!g.numbersAwake());
+  g.forceTier = MAX_TIER - 1; g.generate(); assert.ok(g.numbersAwake() && g.canRebirth());
+  let k = 0; while (g.numbersAwake() && k < 2000) { g.generate(); k++; }
+  assert.equal(new Set(g.s.numbers).size, 7); assert.equal(g.s.inv.filter((x) => parseId(x.id).tier === MAX_TIER).length, 7, 'jamais deux fois le même avant de les avoir tous');
+  assert.ok(k > 15 && k < 300, `environ 70 générations (${k})`);
+  assert.ok(g.s.inv.filter((x) => parseId(x.id).tier === MAX_TIER).every((x) => x.f), 'favoris tout de suite');
+  assert.deepEqual(validateSave(JSON.parse(JSON.stringify(g.s))).numbers, g.s.numbers);
+  // ancienne sauvegarde : les Nombres étaient au niveau de ONE
+  const old = JSON.parse(JSON.stringify(g.s).replaceAll('"p20-', '"p14-')); delete old.eco; old.credits = 1e20; old.pick = 37; const b = validateSave(old);
+  assert.equal(b.numbers.length, 7); assert.equal(b.pick, PICKAXES.length - 1); assert.ok(b.credits <= PICKAXES.at(-1).cost);
+});
+
+test('multiminage, affûtage sans limite et fusionneuse', () => {
+  const g = game(8); g.s.credits = 1e30; for (let i = 0; i < 60; i++) assert.ok(g.buy('sharp')); assert.ok(Math.abs(g.luck() - 2.2) < 1e-9);
+  for (let i = 0; i < 4; i++) g.buy('mine'); assert.ok(!g.buy('mine')); assert.equal(g.generate().length, 5);
+  g.buy('smelter'); let smelted = 0; for (let i = 0; i < 80; i++) smelted += g.generate().smelted?.length || 0; assert.ok(smelted > 20, 'coffre plein : elle fusionne'); assert.ok(g.s.inv.length <= g.capacity());
 });

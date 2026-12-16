@@ -2,7 +2,7 @@
 import { RARITIES, RARITY_BY_ID, bigNum } from '../play/src/data/rarities.js';
 import { ANOMALIES } from '../play/src/data/extras.js';
 import { PICKAXES, multLabel } from '../play/src/data/meta.js';
-import { Game, defaultSave, LEGENDS, legendId } from '../play/src/core/game.js';
+import { Game, defaultSave, LEGENDS, NUMBERS, legendId } from '../play/src/core/game.js';
 import { genesOf, pixelId, randomSeed } from '../play/src/core/procgen.js';
 import { pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from '../play/src/render/pixelArt.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from '../play/src/render/fx.js';
@@ -16,7 +16,7 @@ const fmt = (n) => bigNum(n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const it = (id, extra = {}) => ({ id, effect: 'none', anomaly: '', ...extra });
 const rnd = (tier) => pixelId(tier, randomSeed());
-const exampleOf = (tier) => (tier >= 8 ? legendId(LEGENDS.find((l) => l.tier === tier)) : pixelId(tier, 1234567 + tier * 99991));
+const exampleOf = (tier) => (tier === 20 ? legendId(NUMBERS[0]) : tier >= 8 ? legendId(LEGENDS.find((l) => l.tier === tier)) : pixelId(tier, 1234567 + tier * 99991));
 const pill = (rid) => `<span data-r="${rid}"><span class="rar">${RARITY_BY_ID[rid].name}</span></span>`;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -211,7 +211,7 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
 // ---------- pioches ----------
 (() => {
   const box = $('#picks');
-  [0, 4, 9, 14, 19, 24, 29].forEach((i) => {
+  [0, 4, 7, 10, 13, 15, 18].forEach((i) => {
     const P = PICKAXES[i];
     const c = h(`<div class="pk glass tilt" style="--pc:${P.col[0]}"><div class="pk-art"></div><b>${esc(P.name)}</b><span class="pk-mult">chance ${multLabel(P.mult)}</span><span class="small muted">${i ? `${fmt(P.cost)} ◆` : 'de départ'}</span></div>`);
     c.querySelector('.pk-art').append(pickaxeCanvas(i, 84, { animate: true }));
@@ -222,7 +222,7 @@ function sound(tier) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((s,
 // ---------- les légendes : une pyramide ----------
 (() => {
   const box = $('#legends');
-  for (let t = RARITIES.length - 1; t >= 8; t--) {
+  for (let t = 19; t >= 8; t--) {
     const all = LEGENDS.filter((l) => l.tier === t), rid = RARITIES[t].id;
     const row = h(`<div class="lg-row" data-r="${rid}"><div class="lg-row__head"><span class="rtxt">${RARITY_BY_ID[rid].name}</span><small>${all.length} pixel${all.length > 1 ? 's' : ''}</small></div><div class="lg-row__cards"></div></div>`);
     const cards = row.querySelector('.lg-row__cards');
