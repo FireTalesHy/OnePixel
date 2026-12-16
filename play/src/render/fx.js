@@ -1,3 +1,4 @@
+import { perf } from './perf.js';
 // Moteur d'effets visuels : particules, ondes de choc, rayons, éclairs, flashs, pluie, distorsion, glitch.
 // Un FX dessine sur un canvas qui couvre sa zone ; il tourne tant qu'il a des effets en cours.
 const TAU = Math.PI * 2;
@@ -71,7 +72,8 @@ export class FX {
   }
   size() {
     this.dirty = false;
-    const r = this.cv.getBoundingClientRect(), dpr = quality < 0.7 ? 1 : Math.min(r.width * r.height > 250000 ? 1.5 : 2, devicePixelRatio || 1);
+    const r = this.cv.getBoundingClientRect(), area = Math.max(1, r.width * r.height);
+    const dpr = Math.min(2, devicePixelRatio || 1, Math.sqrt((perf.lite || quality < 0.7 ? 260000 : 700000) / area)); // surface dessinée plafonnée : une tablette ne coûte pas plus qu'un téléphone
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     this.dpr = dpr; this.W = r.width; this.H = r.height;
@@ -87,7 +89,7 @@ export class FX {
   // ----- effets -----
   burst({ x = this.cx, y = this.cy, n = 60, colors = ['#fff'], speed = [2, 8], size = [2, 5], life = [0.6, 1.4], gravity = 0.12, drag = 0.985, shape = 'sq', glow = false } = {}) {
     if (this.off?.()) return this;
-    n = Math.ceil(n * quality);
+    n = Math.ceil(n * quality * (perf.lite ? 0.45 : 1));
     for (let i = 0; i < n; i++) {
       const a = rnd(0, TAU), v = rnd(...speed);
       this.add({ k: 'p', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: rnd(...size), life: rnd(...life), c: typeof colors === 'function' ? colors(i) : pick(colors), g: gravity, drag, shape, spin: rnd(-0.3, 0.3), rot: rnd(0, TAU), glow });
@@ -141,7 +143,7 @@ export class FX {
   }
   /** Le pixel éclate : chaque case part avec sa vraie couleur. */
   shatter({ x = this.cx, y = this.cy, cells, size = 170, power = 7 } = {}) {
-    const step = 1 / Math.max(0.4, quality);
+    const step = (perf.lite ? 2 : 1) / Math.max(0.4, quality);
     for (let i = 0; i < cells.length; i += step) {
       const c = cells[Math.floor(i)], d = Math.hypot(c.x, c.y) || 0.1, v = power * rnd(0.5, 1.4);
       this.add({ k: 'p', x: x + c.x * size, y: y + c.y * size, vx: (c.x / d) * v + rnd(-1, 1), vy: (c.y / d) * v + rnd(-1.5, 0.5), s: Math.max(2, c.s * size), life: rnd(0.8, 1.7), c: c.c, g: 0.14, drag: 0.982, shape: 'sq', spin: rnd(-0.2, 0.2), rot: 0, glow: false });
@@ -186,7 +188,7 @@ export class FX {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
     for (const e of this.emitters) {
-      e.t += dt; e.acc += e.rate * dt * (e.many ? quality : 1);
+      e.t += dt; e.acc += e.rate * dt * (e.many ? quality * (perf.lite ? 0.5 : 1) : 1);
       while (e.acc >= 1) { e.acc -= 1; e.fn(); }
     }
     this.emitters = this.emitters.filter((e) => e.t < e.dur);

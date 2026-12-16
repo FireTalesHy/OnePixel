@@ -870,3 +870,16 @@ html.dark #modal { background: rgba(4, 3, 10, .86); }
 #reveal .rb-num.born { animation: rbBorn .8s cubic-bezier(.15, 1.7, .35, 1); } @keyframes rbBorn { from { transform: scale(5); opacity: 0; } }
 #reveal .rb-after:not([hidden]) { display: grid; justify-items: center; gap: 4px; } #reveal .rb-after .rb-bonus span { background: #05040cb8; }
 .fav.past { color: #ff9500; }
+
+/* ---------- fluidité ---------- */
+#reveal canvas.ritual-sky { position: absolute; left: 50%; top: 50%; width: 160vmax; height: 160vmax; margin: -80vmax; max-width: none; pointer-events: none; }
+html.showing body > :not(#reveal, #toasts, script) { visibility: hidden; } /* rien ne s'anime derrière une révélation */
+html.showing #reveal { background-color: #05040c; }
+:is(.odds, .found, .express-tiers, .sugg, .anim-list, .lb, .prow-head) :is(.rtxt, .rar) { animation: none !important; } /* les longues listes restent fixes */
+.big.suspense { background: radial-gradient(circle, var(--sus), transparent 66%); }
+html.lite :is(.rtxt, .rar, .card, .pcard, .sc-slot, .mini-res, .slot, .logo-px, .big-ph, .gen-btn, .scroll-hint, .tabs .dot, .arrow, .ev-ico, .rb-aura, .sun, .combo, .fire, .meter-txt *), html.lite .gen-btn::after { animation: none !important; }
+html.lite .rl { animation: rlIn .5s cubic-bezier(.2, 1.9, .4, 1) backwards !important; animation-delay: calc(var(--i) * 40ms) !important; }
+html.lite .rbx { animation: none !important; }
+html.lite :is(.card, .pcard, .sc-slot, .slot, .panel, .stat) { box-shadow: 0 0 0 1px rgba(128, 128, 160, .22) !important; }
+html.lite .px-canvas, html.lite .pickaxe { filter: none !important; }
+html.lite .dots { display: none; }

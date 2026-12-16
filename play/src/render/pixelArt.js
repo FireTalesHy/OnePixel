@@ -242,7 +242,7 @@ export function startPixelLoop(still = () => false) {
   isStill = still;
   if (!raf) raf = requestAnimationFrame(loop);
 }
-const gapOf = (size) => (size <= 130 ? 31 : 0); // petites vignettes : 30 images par seconde suffisent
+const gapOf = (size) => (size <= 130 || size > 250 ? 31 : 0); // petites vignettes et grandes révélations : 30 images par seconde suffisent
 
 /**
  * Canvas autonome d'un pixel. animate : redessiné en continu tant qu'il est à l'écran.

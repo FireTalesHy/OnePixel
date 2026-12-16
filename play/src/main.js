@@ -5,6 +5,7 @@ import { Game, validateSave, xpNeed, comboMult, COMBO_WINDOW, LEGENDS, legendId 
 import { LEGEND_MIN_TIER } from './data/legends.js';
 import { genes, genesOf, parseId, tierOf, pixelId, randomSeed } from './core/procgen.js';
 import { cellsOf, pixelCanvas, startPixelLoop, drawPixel, pickaxeCanvas } from './render/pixelArt.js';
+import { perf, note, setLite } from './render/perf.js';
 import { Ritual } from './render/ritual.js';
 import { FX, TIER_COLORS, TIER_PALETTES } from './render/fx.js';
 import { sfx, sound } from './audio.js';
@@ -253,11 +254,12 @@ let startBg = () => {};
   const cv = $('#bg'), ctx = cv.getContext('2d');
   const cols = ['#ef2234', '#ff3346', '#a50d1f', '#ff8a95', '#ffb81c'];
   const parts = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), s: 2 + Math.random() * 5, v: 0.00004 + Math.random() * 0.00012, a: 0.06 + Math.random() * 0.22, ph: Math.random() * 6.28, c: cols[Math.floor(Math.random() * cols.length)] }));
-  let W = 0, H = 0, last = 0, on = false;
+  let W = 0, H = 0, last = 0, on = false, prev = 0;
   const size = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };
   addEventListener('resize', size); size();
   const loop = (now) => {
-    if (calm()) { on = false; ctx.clearRect(0, 0, W, H); return; }
+    note((now - prev) / 1000); prev = now;
+    if (calm() || perf.lite) { on = false; ctx.clearRect(0, 0, W, H); return; }
     requestAnimationFrame(loop);
     if (now - last < 31 || !$('#reveal').hidden) return; // 30 images par seconde, et rien derrière une révélation
     const dt = Math.min(60, now - last); last = now;
@@ -269,7 +271,7 @@ let startBg = () => {};
       ctx.fillRect(p.x * W + Math.sin(now / 2000 + p.ph) * 12, p.y * H, p.s, p.s);
     }
   };
-  startBg = () => { if (!on && !calm()) { on = true; requestAnimationFrame(loop); } };
+  startBg = () => { if (!on && !calm() && !perf.lite) { on = true; requestAnimationFrame(loop); } };
   startBg();
 })();
 
@@ -344,6 +346,7 @@ function viewGen() {
       <section class="panel"><h3>Réglages</h3><div class="col-gap">
         ${game.lvl('auto') ? `<label class="switch"><input type="checkbox" id="auto" ${S.auto ? 'checked' : ''}> Auto-générateur</label>` : '<span class="muted small">🤖 L\'Auto-générateur se débloque à l\'Atelier.</span>'}
         <label class="switch"><input type="checkbox" id="calm" ${calm() ? 'checked' : ''}> Réduire les animations</label>
+        <label class="switch"><input type="checkbox" id="lite" ${perf.lite ? 'checked' : ''}> Mode fluide <small class="muted">(pour tablettes et appareils lents)</small></label>
         <label class="switch"><input type="checkbox" id="spin" ${S.settings.spin && !calm() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Tirage animé</label>
         <label class="switch"><input type="checkbox" id="fuse-anim" ${fuseShow() ? 'checked' : ''} ${calm() ? 'disabled' : ''}> Animation de fusion</label>
         <div class="anim-filter"><b>Animations d'ouverture</b><p class="muted small">${calm() ? 'Plus rien ne bouge dans le jeu. Touche une rareté pour garder quand même son animation d\'ouverture.' : 'Une fois une animation vue, tu peux la couper : le pixel s\'affiche alors directement, sans grand écran ni pause, même s\'il est nouveau. Ça vaut aussi pour les fusions.'}</p><div class="anim-list" id="anim-list"></div></div>
@@ -367,6 +370,7 @@ function viewGen() {
   const auto = el.querySelector('#auto');
   if (auto) auto.onchange = () => { S.auto = auto.checked; scheduleAuto(); };
   el.querySelector('#calm').onchange = (e) => { S.settings.calm = e.target.checked; applyCalm(); };
+  el.querySelector('#lite').onchange = (e) => setLite(e.target.checked);
   el.querySelector('#spin').onchange = (e) => { S.settings.spin = e.target.checked; };
   el.querySelector('#fuse-anim').onchange = (e) => { S.settings.fuseAnim = e.target.checked; save(); };
   fillAnimFilter(el.querySelector('#anim-list'));
@@ -378,6 +382,7 @@ function applyCalm() {
   calmClass(); gfx.stop(); stageFX?.stop(); startBg(); save();
   const y = scrollY; render(); scrollTo(0, y);
 }
+perf.onChange = () => { startBg(); gfx.dirty = true; const c = $('#lite'); if (c) c.checked = perf.lite; };
 sysCalm.addEventListener?.('change', () => { if (S.settings.calm == null) applyCalm(); });
 function fillHistory(box) {
   // un tirage n'ajoute qu'une vignette : on garde les autres
@@ -451,7 +456,7 @@ function shuffle(res, done) {
   const big = $('#big');
   if (!big || !S.settings.spin || calm()) return done();
   const top = Math.max(...res.map((r) => r.tier));
-  const size = BIG(), dpr = Math.min(2, devicePixelRatio || 1);
+  const size = BIG(), dpr = Math.min(perf.lite ? 1 : 1.5, devicePixelRatio || 1);
   big.innerHTML = ''; $('#big-info').innerHTML = '<div class="nm shuffling">…</div>'; $('#extras').innerHTML = '';
   const cv = document.createElement('canvas');
   cv.width = cv.height = size * dpr; cv.style.width = cv.style.height = `${size}px`;
@@ -464,14 +469,14 @@ function shuffle(res, done) {
   const extra = ((top >= 2 ? 400 : 0) + (top >= 3 ? 400 : 0) + (top >= 4 ? 300 * Math.min(8, top - 3) : 0)) * animSpeed(best, res.luck);
   const dur = Math.max(1000, game.rollTime() * 1300) + extra;
   const t0 = performance.now();
-  let last = 0, cur = fillerId(), drawn = '', skip = false;
+  let last = 0, cur = fillerId(), drawn = '', skip = false, lit = false;
   const nm = $('#big-info .nm');
   big.onclick = () => { skip = true; };
   const frame = (now) => {
     const k = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / dur));
     const interval = 45 + k * k * 380;
     cv.style.transform = `rotate(${Math.sin(now / 35) * k * (top >= 3 ? 4 : 1.5)}deg) scale(${1 + k * 0.04})`;
-    cv.style.filter = top >= 2 && k > 0.55 ? `drop-shadow(0 0 ${Math.round((k - 0.55) * 60)}px ${TIER_COLORS[Math.min(top, 7)]})` : '';
+    if (top >= 2 && k > 0.55 && !lit) { lit = true; big.style.setProperty('--sus', TIER_COLORS[top]); big.classList.add('suspense'); }
     if (now - last > interval && k < 1) {
       last = now; cur = fillerId();
       const g = genesOf(cur);
@@ -485,7 +490,7 @@ function shuffle(res, done) {
       drawPixel(ctx, cv.width / 2, cv.height / 2, cv.width, it(cur), now / 1000, { still: true });
     }
     if (k < 1) requestAnimationFrame(frame);
-    else { big.onclick = null; cv.style.transform = ''; cv.style.filter = ''; done(); }
+    else { big.onclick = null; cv.style.transform = ''; big.classList.remove('suspense'); done(); }
   };
   requestAnimationFrame(frame);
 }
@@ -649,7 +654,7 @@ function openOverlay(rc) {
   el.style.setProperty('--rc', rc);
   ritual?.stop(); ritual = null;
   el.innerHTML = '<canvas class="burst"></canvas><div class="box"></div>';
-  el.hidden = false;
+  el.hidden = false; document.documentElement.classList.add('showing');
   overlayFX?.stop();
   overlayFX = new FX(el.querySelector('.burst'));
   overlayFX.onShake = (x, y) => { const b = el.querySelector('.box'); if (b) b.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; };
@@ -799,7 +804,7 @@ function closeReveal() {
   ritual?.stop(); ritual = null;
   overlayFX?.stop();
   $('#reveal').hidden = true; $('#reveal').innerHTML = ''; $('#reveal').onclick = null;
-  $('#reveal').className = '';
+  $('#reveal').className = ''; document.documentElement.classList.remove('showing');
   const f = onRevealClose; onRevealClose = null;
   f?.(); tellReady();
   scheduleAuto();

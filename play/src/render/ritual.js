@@ -2,6 +2,7 @@
 // piliers et des rubans de lumière montent, une tour d'anneaux se dresse, tout explose, puis une couronne de cristaux se pose.
 // Chaque rareté a sa formule de mathématiques ou de physique, et la figure que cette formule dessine vraiment.
 import { calabi } from '../core/absolute.js';
+import { perf } from './perf.js';
 const { sin, cos, abs, min, max, PI, pow, exp, floor, sqrt, random, hypot } = Math;
 const TAU = PI * 2, clamp = (x) => max(0, min(1, x)), ease = (x) => 1 - pow(1 - clamp(x), 3), soft = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const board = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -130,11 +131,12 @@ export class Ritual {
   /** charge : durée de la montée en secondes. focus : hauteur du pixel à l'écran (0 à 1). */
   constructor(canvas, { tier, colors, petit = false, charge = 3, focus = 0.42, rebirth = false }) {
     const pal = colors.filter((c) => !/^#(0|1)/.test(c)); while (pal.length < 3) pal.push(pal[0] || '#fff');
-    Object.assign(this, { cv: canvas, ctx: canvas.getContext('2d'), tier, pal, charge, focus, t: 0, boom: -1, raf: 0, scale: 1, slow: 0 });
+    Object.assign(this, { cv: canvas, ctx: canvas.getContext('2d'), tier, pal, charge, focus, t: 0, boom: -1, raf: 0, scale: perf.lite ? 0.62 : 1, cost: 0, lod: perf.lite ? 0 : 1, gap: 0 });
     this.reborn = rebirth;
     this.th = rebirth ? REBORN : tier === 18 ? (petit ? PETIT : GRAND) : THEMES[tier];
     this.dark = tier === 17; const L = (this.lite = this.th.lite || null);
-    this.seal = seals(pal, this.th); this.sky = heavens(pal, this.dark); this.fig = FIG[this.th.fig]();
+    this.seal = seals(pal, this.th); this.sky = heavens(pal, this.dark); this.sky.className = 'ritual-sky'; canvas.before(this.sky); // le ciel est une image à part : il ne se redessine jamais
+     this.fig = FIG[this.th.fig]();
     this.beam = pal.slice(0, 3).map(pillar); this.star = pal.slice(0, 3).map(sparkle); this.halo = glow(pal[0]);
     this.crack = cracks(); this.b1 = board(1); this.b2 = board(1);
     const big = L ? 5 + (tier > 5 ? 2 : 0) : 7 + (tier - 8) * 0.5;
@@ -143,10 +145,22 @@ export class Ritual {
     this.motes = Array.from({ length: L ? L.motes : 46 }, () => ({ a: rnd(0, TAU), r: rnd(0.15, 1.3), h: random(), v: rnd(0.12, 0.4), s: rnd(0.4, 1.2), k: floor(rnd(0, 3)) }));
     this.shards = [];
     this.ribs = Array.from({ length: L ? L.ribs : min(9, 4 + floor((tier - 8) / 2)) }, (_, k) => ({ ph: rnd(0, TAU), v: rnd(1.5, 2.8) * (k % 4 === 3 ? -1 : 1), r: rnd(0.45, 1.05), h: rnd(0.1, 1.5), w: rnd(0.5, 1), tl: rnd(-0.35, 0.35), c: pal[k % pal.length] }));
-    const loop = (now) => { const dt = min(0.05, (now - this.last) / 1000); this.last = now; this.frame(dt); this.raf = canvas.isConnected ? requestAnimationFrame(loop) : 0; };
+    this.seen = 0;
+    const loop = (now) => {
+      this.raf = canvas.isConnected ? requestAnimationFrame(loop) : 0;
+      const raw = (now - this.last) / 1000; if (raw < this.gap) return;
+      this.last = now; this.tune(raw); this.frame(min(0.06, raw));
+    };
     this.last = performance.now(); this.raf = requestAnimationFrame(loop);
   }
-  stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
+  /** S'adapte en une fraction de seconde : moins de points dessinés, puis moins de détails, puis 30 images par seconde fixes. */
+  tune(raw) {
+    this.cost = this.cost ? this.cost * 0.85 + raw * 0.15 : raw; if (++this.seen < 8) return;
+    if (this.cost > 1 / 40 && (this.scale > 0.5 || this.lod || !this.gap)) {
+      if (this.scale > 0.8) this.scale = 0.75; else if (!this.gap) this.gap = 1 / 34; else if (this.lod) this.lod = 0; else if (this.cost > 1 / 26) this.scale = 0.5; this.seen = 0; this.cost = 0;
+    }
+  }
+  stop() { this.sky.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
   /** Le pixel arrive : explosion blanche, la tour se dresse, la couronne se pose. */
   burst() {
     if (this.boom >= 0) return;
@@ -154,7 +168,7 @@ export class Ritual {
     for (let k = 0; k < (this.lite ? 10 + this.tier * 3 : 44); k++) { const a = rnd(0, TAU), v = rnd(0.8, 2.6); this.shards.push({ x: 0, y: 0.7, z: 0, vx: cos(a) * v, vy: rnd(-0.4, 2.2), vz: sin(a) * v, s: rnd(0.05, 0.17), c: this.pal[k % this.pal.length], r: rnd(0, TAU) }); }
   }
   size() {
-    const w = this.cv.clientWidth || 1, h = this.cv.clientHeight || 1, q = this.scale * min(1.25, devicePixelRatio || 1) * min(1, 900 / max(w, h) + 0.15);
+    const w = this.cv.clientWidth || 1, h = this.cv.clientHeight || 1, q = this.scale * min(1.25, devicePixelRatio || 1, sqrt(380000 / (w * h))); // jamais plus de 380 000 points, quel que soit l'écran
     const W = max(1, floor(w * q)), H = max(1, floor(h * q));
     if (this.cv.width !== W || this.cv.height !== H || this.b1.width !== max(1, W >> 2)) { this.cv.width = W; this.cv.height = H; this.b1.width = W >> 2; this.b1.height = H >> 2; this.b2.width = W >> 4; this.b2.height = H >> 4; }
     this.W = W; this.H = H;
@@ -181,10 +195,8 @@ export class Ritual {
   hoop(y, r, w, color, alpha) { const { ctx } = this, [X, Y] = this.at(0, y, 0); this.neon(color, w, alpha, () => ctx.ellipse(X, Y, r * this.K, r * this.K * this.sp, 0, 0, TAU)); }
 
   frame(dt) {
-    this.slow = this.slow * 0.92 + dt * 0.08; // l'appareil peine : on dessine moins fin
-    if (this.t > 0.6 && this.slow > 1 / 32 && this.scale > 0.55) { this.scale -= 0.1; this.slow = 1 / 60; }
     this.size(); this.t += dt; if (this.boom >= 0) this.boom += dt;
-    const { ctx, W, H, t, pal } = this, p = clamp(t / this.charge), b = this.boom, after = b >= 0 ? b : 0, on = b >= 0, hit = (on ? exp(-after * 3.2) : 0) * (this.lite?.power || 1), lite = this.lite;
+    const { ctx, W, H, t, pal } = this, p = clamp(t / this.charge), b = this.boom, after = b >= 0 ? b : 0, on = b >= 0, hit = (on ? exp(-after * 3.2) : 0) * (this.lite?.power || 1), lite = this.lite, lod = this.lod;
     const pitch = 1.35 - 0.98 * soft(p * 1.15) + (on ? 0.05 * sin(after * 0.6) : 0), yaw = t * 0.42 + p * p * 1.4 + (on ? (1 - exp(-after * 1.5)) * 1.6 : 0);
     this.sp = sin(pitch); this.cp = cos(pitch); this.cy = cos(yaw); this.sy = sin(yaw);
     const shake = (p > 0.75 && !on ? (p - 0.75) * 0.03 : 0) + hit * 0.035;
@@ -224,7 +236,7 @@ export class Ritual {
     // 5. rubans de lumière qui s'enroulent en montant
     const rk = soft((p - 0.4) / 0.25);
     if (rk > 0) for (const r of this.ribs) {
-      const N = 20, len = 1.9, up = (t * 0.28 + r.ph) % 1, fade = sin(up * PI) * rk; let X0, Y0;
+      const N = lod ? 18 : 10, len = 1.9, up = (t * 0.28 + r.ph) % 1, fade = sin(up * PI) * rk; let X0, Y0;
       for (let pass = 0; pass < 2; pass++) for (let i = 0; i <= N; i++) {
         const s = i / N, a = r.ph + t * r.v - s * len * Math.sign(r.v), R = r.r * (1.15 - 0.5 * up) * (this.dark ? 1.3 - up : 1), [X, Y] = this.at(cos(a) * R, 0.1 + up * 1.7 + r.tl * sin(a) - s * 0.16, sin(a) * R);
         if (i) { ctx.beginPath(); ctx.moveTo(X0, Y0); ctx.lineTo(X, Y); ctx.strokeStyle = pass ? '#fff' : r.c; ctx.lineWidth = (pass ? 7 : 17) * u * r.w * (1 - s); ctx.globalAlpha = fade * (pass ? 0.95 : 0.35) * (1 - s * 0.6) * (this.dz > 0 ? 1 : 0.5); ctx.stroke(); }
@@ -232,14 +244,14 @@ export class Ritual {
       }
     }
     // 6. la tour d'anneaux
-    const floors = lite ? lite.floors : 9; for (let k = 0; k < floors; k++) {
+    const floors = (lite ? lite.floors : 9) * (lod ? 1 : 0.6); for (let k = 0; k < floors; k++) {
       const g = on ? ease((after - k * 0.06) / 0.3) : soft((p - 0.7 - k * 0.02) / 0.2) * 0.35; if (!g) continue;
       this.hoop(0.12 + k * 0.17, (0.4 + 0.07 * sin(t * 2.4 + k * 1.1) + (k % 2) * 0.05) * g, 1.8 * u, pal[k % pal.length], (on ? 0.34 + 0.6 * hit : 0.5) * g);
     }
     // 7. cristaux du sol
-    for (const c of this.rocks) { const g = ease((p - 0.5 - c.d * 0.5) / 0.2); if (g > 0) { const a = c.a + t * 0.12, bob = 0.05 * sin(t * 2 + c.a); this.crystal(cos(a) * c.r, c.s * 0.4 * g + bob + (on ? 0 : pow(p, 5) * c.r * 0.5), sin(a) * c.r, c.s * g, c.c, 0.18 * sin(t + c.a), 0.95); } }
+    for (const c of lod ? this.rocks : this.rocks.slice(0, this.rocks.length >> 1)) { const g = ease((p - 0.5 - c.d * 0.5) / 0.2); if (g > 0) { const a = c.a + t * 0.12, bob = 0.05 * sin(t * 2 + c.a); this.crystal(cos(a) * c.r, c.s * 0.4 * g + bob + (on ? 0 : pow(p, 5) * c.r * 0.5), sin(a) * c.r, c.s * g, c.c, 0.18 * sin(t + c.a), 0.95); } }
     // 8. étincelles
-    for (const m of this.motes) { m.h += m.v * dt * (this.dark ? -1 : 1) * (1 + p * 2); if (m.h > 1) m.h -= 1; if (m.h < 0) m.h += 1; const a = m.a + t * 0.5, [X, Y] = this.at(cos(a) * m.r, m.h * 2.2, sin(a) * m.r), z = 15 * u * m.s * sin(m.h * PI) * (0.6 + 0.4 * sin(t * 7 + m.a * 5)); if (z > 0.5) { ctx.globalAlpha = p; ctx.drawImage(this.star[m.k], X - z, Y - z, z * 2, z * 2); } }
+    for (const m of lod ? this.motes : this.motes.slice(0, this.motes.length >> 1)) { m.h += m.v * dt * (this.dark ? -1 : 1) * (1 + p * 2); if (m.h > 1) m.h -= 1; if (m.h < 0) m.h += 1; const a = m.a + t * 0.5, [X, Y] = this.at(cos(a) * m.r, m.h * 2.2, sin(a) * m.r), z = 15 * u * m.s * sin(m.h * PI) * (0.6 + 0.4 * sin(t * 7 + m.a * 5)); if (z > 0.5) { ctx.globalAlpha = p; ctx.drawImage(this.star[m.k], X - z, Y - z, z * 2, z * 2); } }
     // 9. cœur de lumière : il gonfle, puis explose en colonne
     const [cx, cy] = this.at(0, 0.62, 0), core = on ? 0.6 + hit * 2.4 : pow(p, 2.4) * 1.15;
     ctx.globalAlpha = on ? 0.16 + 0.84 * hit : min(1, p * 1.1); const z = K * core; ctx.drawImage(this.halo, cx - z, cy - z * 1.15, z * 2, z * 2.3);
@@ -249,7 +261,7 @@ export class Ritual {
     // 11. éclats projetés
     for (const s of this.shards) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 1.5 * dt; const al = clamp(1.6 - after * 0.9); if (al > 0 && s.y > -0.6) this.crystal(s.x, s.y, s.z, s.s, s.c, s.r + after * 5, al); }
     // 12. les chiffres tournent autour de la tour
-    const nk = soft((p - 0.45) / 0.3); if (nk > 0 && !lite) {
+    const nk = soft((p - 0.45) / 0.3); if (nk > 0 && !lite && lod) {
       const tx = [...this.th.ring], n = 34; ctx.font = `700 ${floor(15 * u)}px Georgia, serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
       for (let k = 0; k < n; k++) { const a = -(k / n) * TAU * 1.0 + t * 0.5, [X, Y] = this.at(cos(a) * 1.02, 0.35 + (k / n) * 0.85, sin(a) * 1.02); ctx.globalAlpha = nk * (this.dz > 0 ? 0.95 : 0.25) * (on ? 0.8 : 1); ctx.fillText(tx[k % tx.length], X, Y); }
     }
@@ -273,8 +285,6 @@ export class Ritual {
       ctx.textAlign = 'center';
       ctx.font = `500 ${fs * 0.5}px system-ui, sans-serif`; ctx.fillStyle = '#ffffffc8'; ctx.globalAlpha = on ? ease(after) : 0; ctx.fillText(this.th.sub, W / 2, H * 0.865 + fs * 0.95);
     }
-    // le ciel, derrière tout
-    ctx.globalCompositeOperation = 'destination-over'; ctx.globalAlpha = 1; ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(0.5 + yaw * 0.12); const q = hypot(W, H) * (0.56 + 0.1 * p - hit * 0.02); ctx.drawImage(this.sky, -q, -q, q * 2, q * 2); ctx.restore();
     if (hit > 0.35) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#fff'; ctx.globalAlpha = (hit - 0.35) * 1.4; ctx.fillRect(0, 0, W, H); }
   }
   ring(list, t, y, R, size, g, flip = 1) { // cristaux en cercle, du fond vers l'avant
