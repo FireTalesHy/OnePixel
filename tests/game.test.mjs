@@ -150,10 +150,10 @@ test('pioches : achetées dans l\'ordre, elles multiplient la chance', () => {
   assert.ok(!g.buyPick(), 'pas assez de crédits');
   g.s.credits = PICKAXES[1].cost + PICKAXES[2].cost;
   const got = []; g.on((type, d) => type === 'pick' && got.push(d.pick));
-  assert.ok(g.buyPick()); assert.equal(g.luck(), 1.5);
-  assert.ok(g.buyPick()); assert.equal(g.luck(), 2); assert.equal(g.s.credits, 0);
+  assert.ok(g.buyPick()); assert.equal(g.luck(), PICKAXES[1].mult);
+  assert.ok(g.buyPick()); assert.equal(g.luck(), PICKAXES[2].mult); assert.equal(g.s.credits, 0);
   assert.deepEqual(got, [1, 2]);
-  const out = g.generate(); assert.equal(out.luck, 2 * out.strike.mult); assert.equal(out.pickMult, 2);
+  const out = g.generate(); assert.equal(out.luck, PICKAXES[2].mult * out.strike.mult); assert.equal(out.pickMult, PICKAXES[2].mult);
   const lucky = game(7); lucky.s.pick = 4; let r = 0, base = 0; const plain = game(7);
   for (let i = 0; i < 40000; i++) { if (parseId(lucky.rollOne().id).tier >= 2) r++; if (parseId(plain.rollOne().id).tier >= 2) base++; }
   assert.ok(r > base * 4, `×5 donne bien plus de raretés (${r} contre ${base})`);
@@ -258,4 +258,21 @@ test('fusion express : marche aussi au-dessus de Transcendant, jusqu\'à OMÉGA'
     assert.equal(r.count, 1); assert.equal(r.best.tier, t + 1);
     assert.ok(validateSave(JSON.parse(JSON.stringify(g.s))).stats.fusedTiers.includes(t));
   }
+});
+
+test('rebirth : possible avec la dernière rareté, remet la partie à zéro et garde les bonus pour toujours', () => {
+  const g = game(5);
+  assert.ok(!g.rebirth(), 'pas avant AU-DELÀ');
+  g.forceTier = MAX_TIER; g.generate(); g.forceTier = 2; g.generate(); g.forceTier = 2; g.generate();
+  g.s.inv[1].f = true; g.s.credits = 1e9; g.s.pick = 20; g.s.upgrades.speed = 4; const legends = g.s.legends.length;
+  assert.ok(g.canRebirth() && g.rebirth());
+  assert.equal(g.s.rebirths, 1); assert.equal(g.s.pick, 0); assert.equal(g.s.credits, 0); assert.equal(g.s.upgrades.speed, 4); assert.equal(g.s.legends.length, legends);
+  assert.ok(!g.canRebirth(), 'il faut retrouver la dernière rareté');
+  assert.equal(g.luck(), 1.1); assert.equal(g.rebirthCredits(), 1.5); assert.ok(g.pickCost(PICKAXES[1]) > PICKAXES[1].cost);
+  // les favoris restent en souvenir, mais ne servent plus à fusionner ni à gagner des crédits
+  assert.equal(g.s.inv.length, 1); const k = g.s.inv[0]; k.f = false; assert.equal(g.expressStock().reduce((a, b) => a + b, 0), 0); assert.equal(g.recycleValue(k), 0);
+  const back = validateSave(JSON.parse(JSON.stringify(g.s))); assert.equal(back.rebirths, 1); assert.equal(back.runBest, -1); assert.equal(back.inv[0].k, 1);
+  g.forceTier = MAX_TIER; g.generate(); g.rebirth(); assert.equal(g.s.pick, 4, 'deuxième renaissance : Pioche en or');
+  // une partie d'avant les renaissances qui a déjà AU-DELÀ peut renaître tout de suite
+  const old = JSON.parse(JSON.stringify(g.s)); delete old.runBest; delete old.rebirths; assert.ok(new Game(validateSave(old)).canRebirth());
 });

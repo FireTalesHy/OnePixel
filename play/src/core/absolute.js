@@ -95,7 +95,7 @@ const omegaPetit = (u, v) => { // ω
 
 // ---------- AU-DELÀ : variété de Calabi-Yau (z₁⁵ + z₂⁵ = 1), la forme des dimensions cachées, tournée en 4D ----------
 let points = null;
-function calabi() {
+export function calabi() {
   if (points) return points;
   const out = [], N = 5, STEP = 14;
   const p25 = (re, im, k) => { const m = pow(hypot(re, im), 2 / N), a = (atan2(im, re) * 2 + TAU * k) / N; return [m * cos(a), m * sin(a)]; };
