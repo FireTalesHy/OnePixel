@@ -322,3 +322,14 @@ test('comète : crédits ou événement de chance', () => {
   const g = game(8); let ev = 0, cr = 0; for (let i = 0; i < 200; i++) { g.s.event = null; const c = g.s.credits, r = g.comet(); if (r.event) { ev++; assert.ok(g.event()); } else { cr++; assert.ok(g.s.credits > c); } }
   assert.ok(ev > 40 && cr > 90); assert.equal(g.s.stats.comets, 200); assert.equal(validateSave(JSON.parse(JSON.stringify(g.s))).stats.comets, 200);
 });
+
+test('anciennes copies : renvoi vers le vrai site avec la partie, sans HTML ni partie abîmée', async () => {
+  const { isCopy, target, unpack, pack, SITE } = await import('../play/src/move.js');
+  assert.ok(isCopy('onepixel-delta.vercel.app')); assert.ok(isCopy('onepixel-64bt.vercel.app')); assert.ok(!isCopy('firetaleshy.github.io')); assert.ok(!isCopy('gamebank-gamma.vercel.app')); assert.ok(!isCopy('localhost'));
+  const at = (pathname, search = '', hash = '') => ({ pathname, search, hash });
+  assert.equal(await target(at('/'), null), SITE + '/'); assert.equal(await target(at('/play/', '?duel=ABCD'), '{"rolls":0}'), SITE + '/play/?duel=ABCD');
+  const s = game(3).s; s.rolls = 1234; s.name = 'Lùca'; const url = await target(at('/', '?x=1'), JSON.stringify(s));
+  assert.ok(url.startsWith(SITE + '/play/?x=1#save=g')); assert.deepEqual(validateSave(await unpack(url.split('#save=')[1])), validateSave(JSON.parse(JSON.stringify(s))));
+  assert.equal(await unpack('gzzzz'), null); assert.equal(await unpack(await pack('{"rolls":0}')), null);
+  assert.equal((await unpack(await pack('{"rolls":1,"name":"<img>"}'))).name, 'img');
+});

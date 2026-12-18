@@ -1,8 +1,8 @@
 // Cache hors ligne : le jeu se lance sans réseau (le classement attend la reconnexion).
-const CACHE = 'onepixel-play-v23';
+const CACHE = 'onepixel-play-v24';
 const FILMS = 'onepixel-films-3'; // vidéos des animations : gardées d'une version à l'autre
 const FILES = ['./', 'index.html', 'styles/main.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'src/main.js', 'src/audio.js', 'src/online.js', 'src/duel.js', 'src/core/duel.js', 'src/account.js', 'src/core/game.js', 'src/render/pixelArt.js', 'src/render/fx.js',
+  'src/main.js', 'src/audio.js', 'src/online.js', 'src/duel.js', 'src/core/duel.js', 'src/account.js', 'src/move.js', 'src/core/game.js', 'src/render/pixelArt.js', 'src/render/fx.js',
   'src/data/rarities.js', 'src/data/extras.js', 'src/data/meta.js', 'src/core/procgen.js', 'src/data/legends.js', 'src/core/absolute.js', 'src/render/ritual.js', 'src/render/perf.js', 'src/render/film.js', 'src/render/plan.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== CACHE && x !== FILMS).map((x) => caches.delete(x))))); self.clients.claim(); });

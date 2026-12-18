@@ -14,6 +14,7 @@ import { sfx, sound } from './audio.js';
 import * as online from './online.js';
 import * as account from './account.js';
 import { makeDuel } from './duel.js';
+import * as move from './move.js';
 
 const KEY = 'onepixel-save-v1';
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -25,6 +26,10 @@ const h = (html) => { const t = document.createElement('template'); t.innerHTML 
 // ---------- sauvegarde ----------
 let raw = null;
 try { raw = JSON.parse(localStorage.getItem(KEY)); } catch { /* sauvegarde illisible : on repart de zéro */ }
+// partie apportée par une ancienne copie du site : reprise d'office si rien n'a été joué ici, sinon le joueur choisit
+const moved = await move.arrive();
+const movedIn = !!moved && !move.hasProgress(raw);
+if (movedIn) { raw = moved.save; account.markDirty(); }
 const migrated = raw && raw.v === 1;
 const game = new Game(validateSave(raw));
 const S = game.s;
@@ -1464,6 +1469,23 @@ function chooseSave(r) {
   };
   modal(el);
 }
+/** Une partie arrive d'une ancienne copie du site, alors qu'il y en a déjà une ici. */
+function chooseMoved() {
+  const el = h(`<div class="acct choose"><h2>📦 Quelle partie garder ?</h2>
+    <p class="muted small">Tu avais une partie sur l'ancienne adresse du jeu. Choisis celle que tu gardes : l'autre sera remplacée.</p>
+    <div class="choose-grid">
+      <button class="choice" data-k="old"><span class="ch-t">Celle de l'ancienne adresse</span>${saveSummary(validateSave(moved.save))}</button>
+      <button class="choice" data-k="here"><span class="ch-t">Celle d'ici</span>${saveSummary(S)}</button>
+    </div></div>`);
+  el.querySelector('[data-k=old]').onclick = () => {
+    closeModal(); reloading = true;
+    try { localStorage.setItem(KEY, JSON.stringify(moved.save)); } catch { /* rien */ }
+    moved.done(); account.markDirty();
+    toast('📦 Ta partie arrive…'); setTimeout(() => location.reload(), 600);
+  };
+  el.querySelector('[data-k=here]').onclick = () => { closeModal(); moved.done(); };
+  modal(el);
+}
 function accountUI() {
   const b = $('#btn-account');
   if (!b) return;
@@ -1555,4 +1577,5 @@ function openAccount(mode = 'login') {
   lastSaved = fingerprint();
   if (account.current()) account.refresh().then(() => cloudSync({ quiet: true }));
   addEventListener('online', () => { if (account.current()) cloudFlush(); });
+  if (movedIn) { save(); moved.done(); toast('📦 Ta partie de l\'ancienne adresse est là, rien n\'est perdu !', 'gold'); } else if (moved) chooseMoved();
 })();
